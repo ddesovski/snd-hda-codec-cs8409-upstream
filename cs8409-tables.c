@@ -582,6 +582,13 @@ const struct hda_model_fixup cs8409_models[] = {
 	{}
 };
 
+#ifdef APPLE_CODECS
+static void cs8409_apple_noop_fixup(struct hda_codec *codec,
+				    const struct hda_fixup *fix, int action)
+{
+}
+#endif
+
 const struct hda_fixup cs8409_fixups[] = {
 	[CS8409_BULLSEYE] = {
 		.type = HDA_FIXUP_PINS,
@@ -634,8 +641,17 @@ const struct hda_fixup cs8409_fixups[] = {
 		.chain_id = CS8409_FIXUPS,
 	},
 #ifdef APPLE_CODECS
-	[CS8409_APPLE_IMAC] = {},
-	[CS8409_APPLE_MBP_SSM] = {},
-	[CS8409_APPLE_MBP_MAX] = {},
+	[CS8409_APPLE_IMAC] = {
+		.type = HDA_FIXUP_FUNC,
+		.v.func = cs8409_apple_noop_fixup,
+	},
+	[CS8409_APPLE_MBP_SSM] = {
+		.type = HDA_FIXUP_FUNC,
+		.v.func = cs8409_apple_noop_fixup,
+	},
+	[CS8409_APPLE_MBP_MAX] = {
+		.type = HDA_FIXUP_FUNC,
+		.v.func = cs8409_apple_noop_fixup,
+	},
 #endif
 };
