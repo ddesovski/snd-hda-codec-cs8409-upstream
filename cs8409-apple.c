@@ -682,12 +682,15 @@ int cs8409_apple_resume(struct hda_codec *codec)
 {
         struct cs8409_apple_spec *spec = codec->spec;
         unsigned int gpio_dir, gpio_mask;
+        bool locked;
+        bool reinit = false;
 
         if (!spec)
                 return 0;
 
         myprintk("snd_hda_intel: cs8409_apple_resume\n");
 
+        locked = cs_8409_apple_lock(spec);
         snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_POWER_STATE, AC_PWRST_D0);
         gpio_dir = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DIRECTION, 0);
         gpio_mask = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_MASK, 0);
@@ -715,10 +718,16 @@ int cs8409_apple_resume(struct hda_codec *codec)
                 spec->headset_phase = 2;
 
                 cs_8409_cs42l83_mark_jack(codec);
-                snd_hda_jack_report_sync(codec);
+                reinit = true;
         }
+        cs_8409_apple_unlock(spec, locked);
 
-#ifndef CS8409_NEW_HDA_OPS
+        if (reinit)
+                snd_hda_jack_report_sync(codec);
+
+#ifdef CS8409_NEW_HDA_OPS
+        cs8409_apple_init(codec);
+#else
 	// code copied from default resume patch ops
 	if (codec->patch_ops.init)
 		codec->patch_ops.init(codec);
@@ -930,8 +939,12 @@ static void cs_8409_cs42l83_jack_unsol_event_locked(struct hda_codec *codec, uns
 void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res)
 {
         struct cs8409_apple_spec *spec = codec->spec;
-        bool locked = cs_8409_apple_lock(spec);
+        bool locked;
 
+        if (!spec)
+                return;
+
+        locked = cs_8409_apple_lock(spec);
         cs_8409_cs42l83_jack_unsol_event_locked(codec, res);
         cs_8409_apple_unlock(spec, locked);
 }
@@ -1366,9 +1379,12 @@ static int cs_8409_parse_capture_source(struct hda_codec *codec, hda_nid_t pin,
 	bool imux_added = false;
 	int c;
 
+	if (imux_idx >= HDA_MAX_NUM_INPUTS)
+		return 0;
+
 	myprintk("snd_hda_intel: cs_8409_parse_capture_source pin 0x%x\n",pin);
 
-	for (c = 0; c < num_adcs; c++) {
+	for (c = 0; c < num_adcs && c < (int)ARRAY_SIZE(spec->adc_nids); c++) {
 		struct nid_path *path;
 		hda_nid_t adc = spec->adc_nids[c];
 
@@ -1385,6 +1401,8 @@ static int cs_8409_parse_capture_source(struct hda_codec *codec, hda_nid_t pin,
 			snd_hda_get_path_idx(codec, path);
 
 		if (!imux_added) {
+			if (imux->num_items >= HDA_MAX_NUM_INPUTS)
+				continue;
 			if (spec->hp_mic_pin == pin)
 				spec->hp_mic_mux_idx = imux->num_items;
 			spec->imux_pins[imux->num_items] = pin;
@@ -1710,6 +1728,9 @@ static int cs_8409_apple_spk_vol_get(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 
+	if (!spec)
+		return -ENODEV;
+
 	ucontrol->value.integer.value[0] = READ_ONCE(spec->spk_vol[0]);
 	ucontrol->value.integer.value[1] = READ_ONCE(spec->spk_vol[1]);
 	return 0;
@@ -1721,8 +1742,12 @@ static int cs_8409_apple_spk_vol_put(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 	int ch, changed = 0;
-	bool locked = cs_8409_apple_lock(spec);
+	bool locked;
 
+	if (!spec)
+		return -ENODEV;
+
+	locked = cs_8409_apple_lock(spec);
 	for (ch = 0; ch < 2; ch++) {
 		long val = clamp_t(long, ucontrol->value.integer.value[ch], 0, 0xcf);
 
@@ -1743,6 +1768,9 @@ static int cs_8409_apple_spk_sw_get(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 
+	if (!spec)
+		return -ENODEV;
+
 	ucontrol->value.integer.value[0] = !READ_ONCE(spec->spk_mute[0]);
 	ucontrol->value.integer.value[1] = !READ_ONCE(spec->spk_mute[1]);
 	return 0;
@@ -1754,8 +1782,12 @@ static int cs_8409_apple_spk_sw_put(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 	int ch, changed = 0;
-	bool locked = cs_8409_apple_lock(spec);
+	bool locked;
 
+	if (!spec)
+		return -ENODEV;
+
+	locked = cs_8409_apple_lock(spec);
 	for (ch = 0; ch < 2; ch++) {
 		unsigned int mute = !ucontrol->value.integer.value[ch];
 
@@ -1813,6 +1845,9 @@ static int cs_8409_apple_hp_vol_get(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 
+	if (!spec)
+		return -ENODEV;
+
 	ucontrol->value.integer.value[0] = READ_ONCE(spec->hp_vol[0]);
 	ucontrol->value.integer.value[1] = READ_ONCE(spec->hp_vol[1]);
 	return 0;
@@ -1824,8 +1859,12 @@ static int cs_8409_apple_hp_vol_put(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 	int ch, changed = 0;
-	bool locked = cs_8409_apple_lock(spec);
+	bool locked;
 
+	if (!spec)
+		return -ENODEV;
+
+	locked = cs_8409_apple_lock(spec);
 	for (ch = 0; ch < 2; ch++) {
 		long val = clamp_t(long, ucontrol->value.integer.value[ch], 0, 63);
 
@@ -1846,6 +1885,9 @@ static int cs_8409_apple_hp_sw_get(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 
+	if (!spec)
+		return -ENODEV;
+
 	ucontrol->value.integer.value[0] = !READ_ONCE(spec->hp_mute[0]);
 	ucontrol->value.integer.value[1] = !READ_ONCE(spec->hp_mute[1]);
 	return 0;
@@ -1857,8 +1899,12 @@ static int cs_8409_apple_hp_sw_put(struct snd_kcontrol *kcontrol,
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_spec *spec = codec->spec;
 	int ch, changed = 0;
-	bool locked = cs_8409_apple_lock(spec);
+	bool locked;
 
+	if (!spec)
+		return -ENODEV;
+
+	locked = cs_8409_apple_lock(spec);
 	for (ch = 0; ch < 2; ch++) {
 		unsigned int mute = !ucontrol->value.integer.value[ch];
 
@@ -2318,15 +2364,21 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	if (codec->core.subsystem_id == 0x106b1000 ||
 	    codec->core.subsystem_id == 0x106b0f00 ||
 	    codec->core.subsystem_id == 0x106b0e00) {
-		snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Volume",
-				     &cs_8409_apple_spk_vol_ctrl);
-		snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Switch",
-				     &cs_8409_apple_spk_sw_ctrl);
+		if (!snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Volume",
+					  &cs_8409_apple_spk_vol_ctrl) ||
+		    !snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Switch",
+					  &cs_8409_apple_spk_sw_ctrl)) {
+			err = -ENOMEM;
+			goto error;
+		}
 	}
-	snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Volume",
-			     &cs_8409_apple_hp_vol_ctrl);
-	snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Switch",
-			     &cs_8409_apple_hp_sw_ctrl);
+	if (!snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Volume",
+				  &cs_8409_apple_hp_vol_ctrl) ||
+	    !snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Switch",
+				  &cs_8409_apple_hp_sw_ctrl)) {
+		err = -ENOMEM;
+		goto error;
+	}
 
 
 	// del : /* Disable Unsolicited Response during boot */
