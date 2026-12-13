@@ -1,0 +1,41 @@
+name: Build Kernel Module
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-debian-612:
+    name: Debian 13 (Linux 6.12)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and kernel headers
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential kmod linux-headers-amd64
+      - name: Build module
+        run: |
+          KVER=$(ls /lib/modules | sort -V | tail -n1)
+          make KVER="$KVER"
+          modinfo snd-hda-codec-cs8409.ko
+
+  build-fedora-latest:
+    name: Fedora Latest (Linux 6.17+)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and kernel headers
+        run: dnf install -y gcc make kernel-devel kmod findutils
+      - name: Build module
+        run: |
+          KVER=$(ls /usr/src/kernels | sort -V | tail -n1)
+          make -C "/usr/src/kernels/$KVER" M="$PWD" modules
+          modinfo snd-hda-codec-cs8409.ko
