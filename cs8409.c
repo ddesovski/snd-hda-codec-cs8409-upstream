@@ -1468,6 +1468,8 @@ static int patch_cs8409(struct hda_codec *codec)
 {
 	int err;
 
+	cs8409_apple_sync_fw_state(codec);
+
 	if (!cs8409_alloc_spec(codec))
 		return -ENOMEM;
 

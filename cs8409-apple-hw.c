@@ -5210,6 +5210,26 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
         // then runs snd_hda_jack_unsol_event which does any callbacks
         // and finally the snd_hda_jack_report_sync
 
+        /*
+         * Draining multiple CS42L83 status reads can coalesce a stale
+         * tip-unplug bit with button-detect completion. If physical jack
+         * sense confirms the plug is still inserted (register 0x77 echoed
+         * in the upper byte and presence bit 0x80 set), clear the stale
+         * unplug bit so button detection completes normally.
+         */
+        if ((int_response & TIP_SENSE_UNPLUG) &&
+            (int_response & BUTTON_DETECT_MAIN) &&
+            spec->jack_present == 1 && spec->have_mike) {
+                int sense = cs42l83_headphone_sense(codec);
+
+                if ((sense & ~0xff) == 0x7700 && (sense & 0x80)) {
+                        codec_dbg(codec,
+                                  "cs_8409_interrupt_action: ignoring coalesced unplug (0x%08x), jack still present (0x%04x)\n",
+                                  int_response, sense);
+                        int_response &= ~TIP_SENSE_UNPLUG;
+                }
+        }
+
         if ((int_response & TIP_SENSE_PLUG) == TIP_SENSE_PLUG)
         {
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - plug in\n");
@@ -7150,6 +7170,8 @@ void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *co
 		power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
 		codec_dbg(codec, "command cs_8409_capture_pcm_hook power check 0x01 3 %d\n", power_chk);
 		codec_dbg(codec, "command cs_8409_capture_pcm_hook jack_present %d\n",spec->jack_present);
+		spec->capturing = 0;
+		spec->capture_init_count = 0;
 		// for the moment have junky test here
 		if (spec->capturing_headset)
 		{
@@ -7180,9 +7202,6 @@ void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *co
 			codec_dbg(codec, "cs_8409_capture_pcm_hook - performing UNSOL responses\n");
 			cs_8409_perform_external_device_unsolicited_responses(codec);
 		}
-		spec->capture_init_count = 0;
-		// not sure of this position yet
-		spec->capturing = 0;
 		power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
 		codec_dbg(codec, "command cs_8409_capture_pcm_hook power check 0x01 4 %d\n", power_chk);
 		codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK CLEANUP end\n");

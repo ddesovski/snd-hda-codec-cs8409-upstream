@@ -16,7 +16,7 @@ KDIR := /lib/modules/$(KVER)
 DKMS_SRC := /usr/src/$(PKG_NAME)-$(PKG_VER)
 DKMS_FILES := cs8409.c cs8409.h cs8409-tables.c cs8409-apple.c cs8409-apple.h cs8409-apple-i2c.c cs8409-apple-hw.c Makefile dkms.conf
 
-.PHONY: all clean install verify-abi dkms-install dkms-uninstall dkms-remove
+.PHONY: all clean install verify-abi dkms-build dkms-install dkms-uninstall dkms-remove
 
 all:
 	$(MAKE) -C $(KDIR)/build M=$(CURDIR) modules
@@ -25,7 +25,10 @@ clean:
 	$(MAKE) -C $(KDIR)/build M=$(CURDIR) clean
 
 verify-abi:
-	python3 $(SRC_DIR)/scripts/verify-abi.py $(CURDIR)/snd-hda-codec-cs8409.ko
+	python3 $(SRC_DIR)/scripts/verify-abi.py --kver $(KVER) $(CURDIR)/snd-hda-codec-cs8409.ko
+
+dkms-build: all
+	python3 $(SRC_DIR)/scripts/verify-abi.py --kver $(KVER) --allow-missing-btf $(CURDIR)/snd-hda-codec-cs8409.ko
 
 install:
 	mkdir -p $(KDIR)/updates/
@@ -46,6 +49,7 @@ dkms-install:
 	mkdir -p "$(DKMS_SRC)"
 	cp $(DKMS_FILES) "$(DKMS_SRC)/"
 	cp -r "$(SRC_DIR)/compat" "$(DKMS_SRC)/"
+	cp -r "$(SRC_DIR)/scripts" "$(DKMS_SRC)/"
 	chown -R root:root "$(DKMS_SRC)"
 	chmod -R u=rwX,go=rX "$(DKMS_SRC)"
 	dkms add -m $(PKG_NAME) -v "$(PKG_VER)"

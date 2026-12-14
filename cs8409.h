@@ -555,6 +555,7 @@ void cs8409_disable_i2c_clock_worker(struct work_struct *work);
 void cs8409_fix_caps(struct hda_codec *codec, unsigned int nid);
 
 /* Apple CS8409 + CS42L83 codec support exported by cs8409-apple.c */
+void cs8409_apple_sync_fw_state(struct hda_codec *codec);
 int cs8409_apple_probe(struct hda_codec *codec);
 void cs8409_apple_free(struct hda_codec *codec);
 int cs8409_apple_build_controls(struct hda_codec *codec);

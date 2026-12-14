@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* Apple CS8409/CS42L83 HDA core, PCM, mixer controls, jack & PM */
 
+#include <linux/dmi.h>
 #include <linux/suspend.h>
 #include "cs8409-apple.h"
 
@@ -519,10 +520,16 @@ int cs8409_apple_resume(struct hda_codec *codec)
 
                 cs_8409_cs42l83_mark_jack(codec);
                 spec->jack_report_pending = true;
-        } else if (cs_8409_apple_jack_changed(codec)) {
-                queue_work(system_wq, &spec->resume_jack_work);
-        } else if (spec->jack_present && spec->playing && spec->headset_play_format_setup_needed == 0) {
-                cs_8409_apple_unmute_hp(codec);
+        } else {
+                snd_hda_codec_write(codec, codec->core.afg, 0,
+                                    AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK,
+                                    CS8409_CS42L83_INT);
+                if (cs_8409_apple_jack_changed(codec)) {
+                        queue_work(system_wq, &spec->resume_jack_work);
+                } else if (spec->jack_present && spec->playing &&
+                           spec->headset_play_format_setup_needed == 0) {
+                        cs_8409_apple_unmute_hp(codec);
+                }
         }
         cs_8409_apple_unlock_and_report(codec, locked);
 
@@ -539,6 +546,8 @@ int cs8409_apple_suspend(struct hda_codec *codec)
         if (!spec)
                 return 0;
         locked = cs_8409_apple_lock(spec);
+        snd_hda_codec_write(codec, codec->core.afg, 0,
+                            AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0);
         if (spec->jack_present)
                 cs_8409_apple_mute_hp(codec);
         cancel_delayed_work_sync(&spec->i2c_clk_work);
@@ -939,6 +948,103 @@ static const struct hda_pintbl imac_pincfgs[] = {
         { }
 };
 
+static const struct hda_pintbl imac_live_reset_pincfgs[] = {
+	{ 0x24, 0x90100110 }, /* internal speaker, channel 0 */
+	{ 0x25, 0x90100111 }, /* internal speaker, channel 1 */
+	{ 0x2c, 0x002b4020 }, /* headphone output */
+	{ 0x3c, 0x00ab9030 }, /* headset microphone */
+	{ 0x45, 0x90a00100 }, /* internal microphone */
+	{ }
+};
+
+static const struct hda_pintbl mbp_live_reset_pincfgs[] = {
+	{ 0x24, 0x90100110 }, /* internal speaker, channel 0 */
+	{ 0x25, 0x90100111 }, /* internal speaker, channel 1 */
+	{ 0x2c, 0x002b4020 }, /* headphone output */
+	{ 0x3c, 0x00ab9030 }, /* headset microphone */
+	{ 0x44, 0xa0a60100 }, /* internal microphone */
+	{ }
+};
+
+/*
+ * Apple firmware sets the CS8409 subsystem ID and pin defaults once at cold
+ * boot. A controller reset or deep sleep re-probe can revert the chip back to
+ * its vendor ID (0x10138409) and unconnected pin defaults; preserve the initial
+ * firmware state (or fall back to DMI product name) so Apple quirks still match.
+ */
+static DEFINE_MUTEX(cs8409_apple_fw_lock);
+static unsigned int cs8409_apple_fw_ssid;
+static struct {
+	hda_nid_t nid;
+	unsigned int cfg;
+} cs8409_apple_fw_pins[64];
+static int cs8409_apple_fw_npins;
+
+static const struct {
+	const char *product;
+	unsigned int subsystem_id;
+} cs8409_apple_dmi_ssids[] = {
+	{ "iMac18,1",       0x106b0e00 },
+	{ "iMac18,2",       0x106b0f00 },
+	{ "iMac18,3",       0x106b1000 },
+	{ "iMac19,1",       0x106b1000 },
+	{ "MacBookPro13,1", 0x106b3300 },
+	{ "MacBookPro14,1", 0x106b3300 },
+	{ "MacBookPro13,2", 0x106b3600 },
+	{ "MacBookPro14,2", 0x106b3600 },
+	{ "MacBookPro13,3", 0x106b3900 },
+	{ "MacBookPro14,3", 0x106b3900 },
+};
+
+void cs8409_apple_sync_fw_state(struct hda_codec *codec)
+{
+	const struct hda_pincfg *pin;
+	unsigned int ssid;
+	int i;
+
+	mutex_lock(&cs8409_apple_fw_lock);
+	if ((codec->core.subsystem_id >> 16) == 0x106b) {
+		cs8409_apple_fw_ssid = codec->core.subsystem_id;
+		cs8409_apple_fw_npins = 0;
+		snd_array_for_each(&codec->init_pins, i, pin) {
+			if (cs8409_apple_fw_npins >= ARRAY_SIZE(cs8409_apple_fw_pins))
+				break;
+			cs8409_apple_fw_pins[cs8409_apple_fw_npins].nid = pin->nid;
+			cs8409_apple_fw_pins[cs8409_apple_fw_npins].cfg = pin->cfg;
+			cs8409_apple_fw_npins++;
+		}
+	} else if (codec->core.subsystem_id == codec->core.vendor_id) {
+		ssid = cs8409_apple_fw_ssid;
+		if (!ssid && dmi_match(DMI_SYS_VENDOR, "Apple Inc.")) {
+			for (i = 0; i < ARRAY_SIZE(cs8409_apple_dmi_ssids); i++) {
+				if (dmi_match(DMI_PRODUCT_NAME,
+					      cs8409_apple_dmi_ssids[i].product)) {
+					ssid = cs8409_apple_dmi_ssids[i].subsystem_id;
+					break;
+				}
+			}
+		}
+		if (ssid) {
+			codec_info(codec,
+				   "Apple firmware setup lost (subsystem_id 0x%08x), restoring 0x%08x\n",
+				   codec->core.subsystem_id, ssid);
+			codec->core.subsystem_id = ssid;
+			if (cs8409_apple_fw_npins > 0) {
+				for (i = 0; i < cs8409_apple_fw_npins; i++)
+					snd_hda_codec_set_pincfg(codec,
+								 cs8409_apple_fw_pins[i].nid,
+								 cs8409_apple_fw_pins[i].cfg);
+			} else if (ssid == 0x106b1000 || ssid == 0x106b0f00 ||
+				   ssid == 0x106b0e00) {
+				snd_hda_apply_pincfgs(codec, imac_live_reset_pincfgs);
+			} else {
+				snd_hda_apply_pincfgs(codec, mbp_live_reset_pincfgs);
+			}
+		}
+	}
+	mutex_unlock(&cs8409_apple_fw_lock);
+}
+
 
 static void cs_8409_cs42l83_unsol_event_handler(struct hda_codec *codec, unsigned int unsol_res)
 {
@@ -1030,7 +1136,8 @@ static int cs8409_cs42l83_exec_verb(struct hdac_device *dev, unsigned int cmd, u
                 return -ENODEV;
 
         if (verb == AC_VERB_GET_PIN_SENSE) {
-                if (nid == CS8409_CS42L83_HP_PIN_NID || nid == spec->linein_nid) {
+                if (nid == CS8409_CS42L83_HP_PIN_NID ||
+                    (spec->linein_nid && nid == spec->linein_nid)) {
                         int present = READ_ONCE(spec->jack_present);
 
                         codec_dbg(codec, "cs 8409 exec verb pin sense 0x%04x %d\n", nid, present);
