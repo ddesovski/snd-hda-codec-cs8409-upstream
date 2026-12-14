@@ -319,6 +319,8 @@ hda_nid_t cs_8409_get_active_capture_nid(struct hda_codec *codec,
 						struct hda_pcm_stream *hinfo);
 void cs_8409_cs42l83_mark_jack(struct hda_codec *codec);
 void cs_8409_cs42l83_jack_report_sync(struct hda_codec *codec);
+void cs_8409_apple_mute_hp(struct hda_codec *codec);
+void cs_8409_apple_unmute_hp(struct hda_codec *codec);
 
 /* Internal cross-file prototypes: cs8409-apple-i2c.c */
 unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, unsigned int power_state);
@@ -385,6 +387,9 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec);
 void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute);
 
 /* Internal cross-file prototypes: cs8409-apple-hw.c */
+bool cs_8409_apple_jack_changed(struct hda_codec *codec);
+void cs_8409_apple_reconcile_jack(struct hda_codec *codec);
+void cs42l83_set_power_state_on(struct hda_codec *codec, int instate);
 void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset);
 void cs42l83_external_control_GPIO(struct hda_codec *codec,int mask);
 int cs_8409_boot_setup(struct hda_codec *codec);

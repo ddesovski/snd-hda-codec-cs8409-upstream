@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* Apple CS8409/CS42L83 HDA core, PCM, mixer controls, jack & PM */
 
+#include <linux/suspend.h>
 #include "cs8409-apple.h"
 
 // this is a list of i2c commands for init
@@ -425,6 +426,48 @@ static bool cs_8409_apple_lost_state(struct hda_codec *codec)
 
 static void cs_8409_apple_apply_hp_vol(struct hda_codec *codec, int ch);
 
+void cs_8409_apple_mute_hp(struct hda_codec *codec)
+{
+        cs_8409_vendor_i2cWrite(codec, 0x90, 0x2301, 0x3f, 1);
+        cs_8409_vendor_i2cWrite(codec, 0x90, 0x2303, 0x3f, 1);
+        cs42l83_headset_enable_off(codec);
+        cs42l83_power_off_codec_output(codec);
+}
+
+void cs_8409_apple_unmute_hp(struct hda_codec *codec)
+{
+        cs42l83_set_power_state_on(codec, 0);
+        cs_8409_apple_apply_hp_vol(codec, 0);
+        cs_8409_apple_apply_hp_vol(codec, 1);
+        cs42l83_headset_enable_on(codec);
+}
+
+static void cs_8409_apple_resume_jack_work(struct work_struct *work)
+{
+	struct cs8409_spec *spec = container_of(work, struct cs8409_spec, resume_jack_work);
+	struct hda_codec *codec = spec->codec;
+	bool locked;
+
+	if (!codec)
+		return;
+
+	snd_hda_power_up_pm(codec);
+	locked = cs_8409_apple_lock(spec);
+	cs_8409_apple_reconcile_jack(codec);
+	cs_8409_apple_unlock_and_report(codec, locked);
+	snd_hda_power_down_pm(codec);
+}
+
+static int cs_8409_apple_pm_notify(struct notifier_block *nb,
+				   unsigned long action, void *data)
+{
+	struct cs8409_spec *spec = container_of(nb, struct cs8409_spec, pm_nb);
+
+	if (action == PM_POST_SUSPEND || action == PM_POST_HIBERNATION)
+		queue_work(system_wq, &spec->resume_jack_work);
+	return NOTIFY_DONE;
+}
+
 int cs8409_apple_resume(struct hda_codec *codec)
 {
         struct cs8409_spec *spec = codec->spec;
@@ -476,10 +519,10 @@ int cs8409_apple_resume(struct hda_codec *codec)
 
                 cs_8409_cs42l83_mark_jack(codec);
                 spec->jack_report_pending = true;
-        } else if (spec->jack_present && spec->headset_play_format_setup_needed == 0) {
-                cs_8409_apple_apply_hp_vol(codec, 0);
-                cs_8409_apple_apply_hp_vol(codec, 1);
-                cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x2001, CS42L42_ANA_MUTE_AB, 0x00, 1);
+        } else if (cs_8409_apple_jack_changed(codec)) {
+                queue_work(system_wq, &spec->resume_jack_work);
+        } else if (spec->jack_present && spec->playing && spec->headset_play_format_setup_needed == 0) {
+                cs_8409_apple_unmute_hp(codec);
         }
         cs_8409_apple_unlock_and_report(codec, locked);
 
@@ -496,12 +539,8 @@ int cs8409_apple_suspend(struct hda_codec *codec)
         if (!spec)
                 return 0;
         locked = cs_8409_apple_lock(spec);
-        if (spec->jack_present) {
-                cs_8409_vendor_i2cWrite(codec, 0x90, 0x2301, 0x3f, 1);
-                cs_8409_vendor_i2cWrite(codec, 0x90, 0x2303, 0x3f, 1);
-                cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x2001,
-                                            CS42L42_ANA_MUTE_AB, CS42L42_ANA_MUTE_AB, 1);
-        }
+        if (spec->jack_present)
+                cs_8409_apple_mute_hp(codec);
         cancel_delayed_work_sync(&spec->i2c_clk_work);
         cs8409_disable_i2c_clock(codec);
         cs_8409_apple_unlock(spec, locked);
@@ -789,6 +828,12 @@ void cs8409_apple_free(struct hda_codec *codec)
                 if (spec->num_scodecs > 0 && spec->scodecs[CS8409_CODEC0])
                         spec->scodecs[CS8409_CODEC0]->codec = NULL;
 
+                if (spec->pm_nb_registered) {
+                        unregister_pm_notifier(&spec->pm_nb);
+                        spec->pm_nb_registered = false;
+                }
+                cancel_work_sync(&spec->resume_jack_work);
+
                 /* Cancel i2c clock disable timer, and disable clock if left enabled */
                 cancel_delayed_work_sync(&spec->i2c_clk_work);
                 cs8409_disable_i2c_clock(codec);
@@ -1026,6 +1071,8 @@ static struct cs8409_spec *cs8409_apple_alloc_spec(struct hda_codec *codec)
 	spec->apple_mutex_owner = NULL;
         mutex_init(&spec->i2c_mux);
         INIT_DELAYED_WORK(&spec->i2c_clk_work, cs8409_disable_i2c_clock_worker);
+        INIT_WORK(&spec->resume_jack_work, cs_8409_apple_resume_jack_work);
+        spec->pm_nb.notifier_call = cs_8409_apple_pm_notify;
 	snd_hda_gen_spec_init(&spec->gen);
 
 	return spec;
@@ -1909,6 +1956,8 @@ int cs8409_apple_probe(struct hda_codec *codec)
        if (err < 0)
                goto error;
        cs_8409_apple_save_gpio_state(codec);
+       if (register_pm_notifier(&spec->pm_nb) == 0)
+               spec->pm_nb_registered = true;
 
        // update the headset phase
        spec->headset_phase = 2;

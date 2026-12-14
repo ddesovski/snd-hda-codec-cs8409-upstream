@@ -13,6 +13,7 @@
 #include <linux/pci.h>
 #include <sound/tlv.h>
 #include <linux/workqueue.h>
+#include <linux/notifier.h>
 #include <sound/cs42l42.h>
 #include <sound/hda_codec.h>
 #include "hda_local.h"
@@ -472,6 +473,9 @@ struct cs8409_spec {
 	unsigned int boot_gpio_mask; /* AFG GPIO mask saved after cs_8409_boot_setup() */
 	unsigned int boot_gpio_dir;  /* AFG GPIO direction saved after cs_8409_boot_setup() */
 	bool headset_mic_configured; /* true while input_paths are switched to headset mic */
+	struct work_struct resume_jack_work;
+	struct notifier_block pm_nb;
+	bool pm_nb_registered;
 
 	// changing coding - OSX sets up the format on plugin
 	// then does some minimal setup when start play

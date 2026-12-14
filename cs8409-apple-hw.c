@@ -1598,6 +1598,7 @@ static void cs42l83_inithw(struct hda_codec *codec)
 
         cs_8409_vendor_i2cRead(codec, 0x90, 0x1101, 1); // snd_hda
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x1101, 0x00fe, 1); // snd_hda
+        cs_8409_apple_mute_hp(codec);
 
         // the following is setting the mic detect register
 
@@ -3286,7 +3287,7 @@ static void cs_8409_check_status(struct hda_codec *codec, int msleeptim, int try
 
 static int cs_8409_wait_for_interrupt(struct hda_codec *codec, int msleeptim, int trycount);
 
-static void cs_8409_headplay_real(struct hda_codec *codec);
+static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output);
 
 static void cs_8409_headcapture_real(struct hda_codec *codec);
 
@@ -3749,6 +3750,9 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot headphone REMOVED 6 - UNIMPLEMENTED!!\n");
                 }
 
+
+                if (!spec->playing)
+                        cs_8409_apple_mute_hp(codec);
 
                 spec->block_unsol = 0;
 
@@ -4535,7 +4539,7 @@ static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec)
 }
 
 
-static void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
+void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 {
         int retval;
         int loopcnt;
@@ -5188,7 +5192,7 @@ static void cs_8409_headset_plugin_event(struct hda_codec *codec);
 static void cs_8409_headset_unplug_event(struct hda_codec *codec);
 static void cs_8409_headset_type_detect_event(struct hda_codec *codec);
 static int cs_8409_set_power_state(struct hda_codec *codec, int power_state);
-static void cs_8409_enable_headset_streaming(struct hda_codec *codec);
+static void cs_8409_enable_headset_streaming(struct hda_codec *codec, bool enable_output);
 static void cs_8409_headset_button_detect_event(struct hda_codec *codec);
 static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons);
 static void cs_8409_plugin_event_continued(struct hda_codec *codec);
@@ -5313,7 +5317,7 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
                         cs_8409_amps_disable_streaming(codec);
 
 
-                        cs_8409_enable_headset_streaming(codec);
+                        cs_8409_enable_headset_streaming(codec, true);
                         spec->headset_play_format_setup_needed = 0;
 
 
@@ -5404,7 +5408,7 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
                                                                     spec->gen.cur_adc_format);
                                         if (spec->headset_play_format_setup_needed)
                                         {
-                                                cs_8409_headplay_real(codec);
+                                                cs_8409_headplay_real(codec, spec->playing != 0);
                                                 spec->headset_play_format_setup_needed = 0;
                                         }
                                         if (spec->headset_capture_format_setup_needed)
@@ -6155,6 +6159,54 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
         codec_dbg(codec, "cs_8409_unplug_handle_disconnect end\n");
 }
 
+bool cs_8409_apple_jack_changed(struct hda_codec *codec)
+{
+	struct cs8409_spec *spec = codec->spec;
+	int gpio, sense;
+
+	if (!spec)
+		return false;
+
+	gpio = read_gpio_status_check(codec);
+	if (gpio < 0)
+		return false;
+	if ((gpio & 0x01) == 0)
+		return true;
+
+	if (spec->jack_present) {
+		sense = cs42l83_headphone_sense(codec);
+		if (sense >= 0 && !(sense & 0x80))
+			return true;
+	}
+	return false;
+}
+
+void cs_8409_apple_reconcile_jack(struct hda_codec *codec)
+{
+	struct cs8409_spec *spec = codec->spec;
+	int sense;
+
+	if (!spec)
+		return;
+
+	/* Drain and dispatch any latched CS42L83 interrupt (active-low GPIO 0x01) */
+	cs_8409_external_device_unsolicited_response(codec, 0, 1);
+
+	/* Reconcile physical headphone sense in case jack state changed without a latched IRQ */
+	sense = cs42l83_headphone_sense(codec);
+	if (sense < 0)
+		return;
+
+	if (spec->jack_present == 1 && !(sense & 0x80)) {
+		codec_dbg(codec, "cs_8409_apple_reconcile_jack: headphone removed while suspended\n");
+		cs_8409_cs42l83_mark_jack(codec);
+		cs_8409_unplug_handle_disconnect(codec);
+	} else if (spec->jack_present == 0 && (sense & 0x80)) {
+		codec_dbg(codec, "cs_8409_apple_reconcile_jack: headphone inserted while suspended\n");
+		cs_8409_headset_plugin_event(codec);
+	}
+}
+
 static void cs42l83_headset_play_setup_on(struct hda_codec *codec)
 {
 
@@ -6202,7 +6254,7 @@ static void cs42l83_headset_disable(struct hda_codec *codec)
 }
 
 
-static void cs_8409_enable_headset_streaming(struct hda_codec *codec)
+static void cs_8409_enable_headset_streaming(struct hda_codec *codec, bool enable_output)
 {
 
         codec_dbg(codec, "cs_8409_enable_headset_streaming start\n");
@@ -6217,10 +6269,12 @@ static void cs_8409_enable_headset_streaming(struct hda_codec *codec)
 
         cs42l83_headset_play_setup_on(codec);
 
-        // power on audio output
-        cs42l83_set_power_state_on(codec, 0);
+        if (enable_output) {
+                // power on audio output
+                cs42l83_set_power_state_on(codec, 0);
 
-        cs42l83_headset_enable_on(codec);
+                cs42l83_headset_enable_on(codec);
+        }
 
         codec_dbg(codec, "cs_8409_enable_headset_streaming end\n");
 
@@ -6265,7 +6319,7 @@ static void cs_8409_disable_headset_streaming(struct hda_codec *codec)
 }
 
 
-static void cs_8409_headplay_real(struct hda_codec *codec)
+static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output)
 {
         struct cs8409_spec *spec = codec->spec;
 
@@ -6278,7 +6332,7 @@ static void cs_8409_headplay_real(struct hda_codec *codec)
         else if (spec->headset_enable == 1)
         {
                 codec_dbg(codec, "cs_8409_headplay_real enable 1\n");
-                cs_8409_enable_headset_streaming(codec);
+                cs_8409_enable_headset_streaming(codec, enable_output);
         }
         else if (spec->headset_enable == 2)
         {
@@ -6719,21 +6773,21 @@ static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *code
 }
 
 
-static void cs_8409_headplay_setup(struct hda_codec *codec)
+static void cs_8409_headplay_setup(struct hda_codec *codec, bool enable_output)
 {
         if (codec->core.subsystem_id == 0x106b3900) {
 
-		        cs_8409_headplay_real(codec);
+		        cs_8409_headplay_real(codec, enable_output);
 
 	}
         else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
 
-		        cs_8409_headplay_real(codec);
+		        cs_8409_headplay_real(codec, enable_output);
 
 	}
         else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
 
-                        cs_8409_headplay_real(codec);
+                        cs_8409_headplay_real(codec, enable_output);
 
         }
 	else {
@@ -6856,18 +6910,19 @@ void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct 
 					// so here we would switch between doing a full setup or a partial setup
 					if (spec->headset_play_format_setup_needed)
 					{
-						cs_8409_headplay_setup(codec);
+						cs_8409_headplay_setup(codec, true);
 						spec->headset_play_format_setup_needed = 0;
 					}
 					else
 					{
 						cs_8409_really_update_stream_format(codec, 0x0a, 1, 2, 0);
+						cs_8409_apple_unmute_hp(codec);
 					}
 					// we only setup capturing if we are actually doing capturing
 				}
 				else
 				{
-					cs_8409_headplay_setup(codec);
+					cs_8409_headplay_setup(codec, true);
 				}
 			}
 			else {
@@ -6974,6 +7029,8 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
 			if (!(spec->capturing && spec->capturing_headset)) {
 				cs_8409_headplay_cleanup(codec);
 				spec->headset_play_format_setup_needed = 1;
+			} else {
+				cs_8409_apple_mute_hp(codec);
 			}
 		}
                 else
@@ -7020,7 +7077,7 @@ void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct h
 				// headphones even if just capturing
 				if (spec->headset_play_format_setup_needed)
 				{
-					cs_8409_headplay_setup(codec);
+					cs_8409_headplay_setup(codec, spec->playing != 0);
 					spec->headset_play_format_setup_needed = 0;
 				}
 				if (spec->headset_capture_format_setup_needed)
