@@ -12,6 +12,7 @@
 #include <sound/core.h>
 #include <linux/mutex.h>
 #include <linux/iopoll.h>
+#include <linux/pm_runtime.h>
 
 #include "cs8409.h"
 
@@ -107,8 +108,17 @@ void cs8409_disable_i2c_clock(struct hda_codec *codec)
 void cs8409_disable_i2c_clock_worker(struct work_struct *work)
 {
 	struct cs8409_spec *spec = container_of(work, struct cs8409_spec, i2c_clk_work.work);
+	struct hda_codec *codec = spec->codec;
+	int pm_ret;
 
-	cs8409_disable_i2c_clock(spec->codec);
+	if (!codec)
+		return;
+	pm_ret = pm_runtime_get_if_active(hda_codec_dev(codec));
+	if (pm_ret == 0)
+		return;
+	cs8409_disable_i2c_clock(codec);
+	if (pm_ret > 0)
+		pm_runtime_put_autosuspend(hda_codec_dev(codec));
 }
 
 /*

@@ -385,6 +385,7 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec);
 void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute);
 
 /* Internal cross-file prototypes: cs8409-apple-hw.c */
+void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset);
 void cs42l83_external_control_GPIO(struct hda_codec *codec,int mask);
 int cs_8409_boot_setup(struct hda_codec *codec);
 void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int res);

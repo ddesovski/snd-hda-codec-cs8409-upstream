@@ -128,6 +128,16 @@ static void switch_input_src(struct hda_codec *codec)
 	codec_dbg(codec, "switch_input_src exit\n");
 }
 
+void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	if (!spec || spec->headset_mic_configured == headset)
+		return;
+	switch_input_src(codec);
+	spec->headset_mic_configured = headset;
+}
+
 
 static int read_gpio_status_check(struct hda_codec *codec);
 
@@ -3714,7 +3724,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                                 // note that this is just telling Alsa the input source has changed
                                 // - no changes to audio setup at all
-                                switch_input_src(codec);
+                                cs_8409_set_headset_input_src(codec, true);
 
 
                                 //#10040:  cs_8409_headset_mike_buttons_enable
@@ -5172,6 +5182,8 @@ static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
 #define HSDET_AUTO_DONE 0x02
 #define PDN_DONE 0x01
 
+static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec);
+
 static void cs_8409_headset_plugin_event(struct hda_codec *codec);
 static void cs_8409_headset_unplug_event(struct hda_codec *codec);
 static void cs_8409_headset_type_detect_event(struct hda_codec *codec);
@@ -5354,7 +5366,10 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
                 {
 
                         // ensure the intmike/linein nids are powered off
-                        cs_8409_inputs_power_nids_off(codec);
+                        if (spec->capturing)
+                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        else
+                                cs_8409_inputs_power_nids_off(codec);
 
 
                         retval = cs42l83_headphone_sense(codec);
@@ -5377,7 +5392,7 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 
                                 cs_8409_intmike_linein_disable(codec);
 
-                                switch_input_src(codec);
+                                cs_8409_set_headset_input_src(codec, true);
 
                                 cs_8409_headset_mike_buttons_enable(codec);
 
@@ -5453,6 +5468,12 @@ static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 
         codec_dbg(codec, "cs_8409_headset_plugin_event post plugin complete_detect\n");
 
+        if (spec->jack_present == 0) {
+                codec_dbg(codec, "cs_8409_headset_plugin_event: headphone gone before detect completed, handling as unplug\n");
+                cs_8409_cs42l83_mark_jack(codec);
+                cs_8409_unplug_handle_disconnect(codec);
+        }
+
         spec->headset_phase = 3;
 
 }
@@ -5460,6 +5481,10 @@ static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 static void cs_8409_plugin_handle_detect(struct hda_codec *codec)
 {
         struct cs8409_spec *spec = codec->spec;
+
+        spec->have_mike = 0;
+        spec->have_buttons = 0;
+        spec->headset_type = 0;
 
         // now think this is AppleHDAMikeyInternalCS8409::handleJackDetectUR
 
@@ -5830,6 +5855,10 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
                 cs_8409_cs42l83_jack_report_sync(codec);
         }
+        if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
+                snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
+                cs_8409_cs42l83_jack_report_sync(codec);
+        }
 }
 
 
@@ -5870,8 +5899,6 @@ static void cs_8409_headset_mike_buttons_enable(struct hda_codec *codec)
 
 }
 
-
-static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec);
 
 static void cs_8409_headset_unplug_event(struct hda_codec *codec)
 {
@@ -6029,7 +6056,10 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
                 if (!(spec->have_mike))
                 {
-                        cs_8409_inputs_power_nids_off(codec);
+                        if (spec->capturing)
+                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        else
+                                cs_8409_inputs_power_nids_off(codec);
                 }
 
                 // and another headphone sense
@@ -6045,7 +6075,7 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset not sensed - OK\n");
 
 
-                        if (spec->have_mike)
+                        if (spec->have_mike && spec->headset_mic_configured)
                         {
                                 codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike start\n");
 
@@ -6058,7 +6088,7 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
                                 cs42l83_headset_amp_disable_and_mike_format_setup_disable(codec);
 
-                                switch_input_src(codec);
+                                cs_8409_set_headset_input_src(codec, false);
 
                                 cs_8409_intmike_linein_resetup(codec);
 
@@ -6080,16 +6110,14 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                                 codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike end\n");
                         }
 
-                        if (spec->playing)
-                        {
-                                if (!(spec->have_mike))
-                                {
+                        if (spec->capturing) {
+                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        } else {
+                                if (spec->playing && !spec->have_mike)
                                         cs_8409_inputs_power_nids_off(codec);
-                                }
+                                if (spec->have_mike)
+                                        cs_8409_inputs_power_nids_off(codec);
                         }
-
-                        if (spec->have_mike)
-                                cs_8409_inputs_power_nids_off(codec);
 
 
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable start\n");
@@ -6831,6 +6859,10 @@ void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct 
 						cs_8409_headplay_setup(codec);
 						spec->headset_play_format_setup_needed = 0;
 					}
+					else
+					{
+						cs_8409_really_update_stream_format(codec, 0x0a, 1, 2, 0);
+					}
 					// we only setup capturing if we are actually doing capturing
 				}
 				else
@@ -6931,15 +6963,18 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
         	power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
 		codec_dbg(codec, "command cs_8409_playback_pcm_hook power check 0x01 3 %d\n", power_chk);
 		codec_dbg(codec, "command cs_8409_playback_pcm_hook jack_present %d\n",spec->jack_present);
+		spec->playing = 0;
+		spec->play_init_count = 0;
 		// for the moment have junky test here
 		if (spec->jack_present)
 		{
 			// for the moment I think this works for both MB 14,1 and 14,3 - same hda and headphone chip
 			// note that so far only the headphone chip seems to generate unsol responses usually
 			spec->block_unsol = 1;
-			// so dont think need to anything about capturing here
-			cs_8409_headplay_cleanup(codec);
-			spec->headset_play_format_setup_needed = 1;
+			if (!(spec->capturing && spec->capturing_headset)) {
+				cs_8409_headplay_cleanup(codec);
+				spec->headset_play_format_setup_needed = 1;
+			}
 		}
                 else
 		        cs_8409_play_cleanup(codec);
@@ -6950,9 +6985,6 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
 			codec_dbg(codec, "cs_8409_playback_pcm_hook - performing UNSOL responses\n");
 			cs_8409_perform_external_device_unsolicited_responses(codec);
 		}
-		spec->play_init_count = 0;
-		// not sure of this position yet
-		spec->playing = 0;
         	power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
 		codec_dbg(codec, "command cs_8409_playback_pcm_hook power check 0x01 4 %d\n", power_chk);
 		codec_dbg(codec, "command cs_8409_playback_pcm_hook HOOK CLEANUP end\n");
