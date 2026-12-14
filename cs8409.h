@@ -292,11 +292,9 @@ enum {
 	CS8409_DOLPHIN,
 	CS8409_DOLPHIN_FIXUPS,
 	CS8409_ODIN,
-#ifdef APPLE_CODECS
 	CS8409_APPLE_IMAC,
 	CS8409_APPLE_MBP_SSM,
 	CS8409_APPLE_MBP_MAX,
-#endif
 };
 
 enum {
@@ -326,7 +324,6 @@ struct cs8409_cir_param {
 };
 
 
-#ifdef APPLE_CODECS
 struct unsol_item {
 	struct list_head list;
 	unsigned int idx;
@@ -340,7 +337,6 @@ struct hda_cvt_setup_apple {
 	unsigned char active;   /* cvt is currently used */
 	unsigned char dirty;    /* setups should be cleared */
 };
-#endif
 
 struct sub_codec {
 	struct hda_codec *codec;
@@ -352,9 +348,7 @@ struct sub_codec {
 
 	unsigned int hp_jack_in:1;
 	unsigned int mic_jack_in:1;
-#ifdef APPLE_CODECS
 	unsigned int linein_jack_in:1;
-#endif
 	unsigned int suspended:1;
 	unsigned int paged:1;
 	unsigned int last_page;
@@ -389,8 +383,6 @@ struct cs8409_spec {
 	unsigned int build_ctrl_done:1;
 	unsigned int apple:1;
 	unsigned int dolphin:1;
-
-#ifdef APPLE_CODECS
 
 	// additional data for Apple 8409 system
 
@@ -514,10 +506,7 @@ struct cs8409_spec {
 	/* serialises the jack handler, pcm prepare/cleanup, and hardware volume kctls */
 	struct mutex apple_mutex;
 	struct task_struct *apple_mutex_owner;
-
-
-#endif
-
+	bool jack_report_pending;
 
 	/* verb exec op override */
 	int (*exec_verb)(struct hdac_device *dev, unsigned int cmd, unsigned int flags,
@@ -555,7 +544,6 @@ void cs8409_disable_i2c_clock(struct hda_codec *codec);
 void cs8409_disable_i2c_clock_worker(struct work_struct *work);
 void cs8409_fix_caps(struct hda_codec *codec, unsigned int nid);
 
-#ifdef APPLE_CODECS
 /* Apple CS8409 + CS42L83 codec support exported by cs8409-apple.c */
 int cs8409_apple_probe(struct hda_codec *codec);
 void cs8409_apple_free(struct hda_codec *codec);
@@ -567,7 +555,6 @@ void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res);
 int cs8409_apple_suspend(struct hda_codec *codec);
 int cs8409_apple_resume(struct hda_codec *codec);
 int cs8409_apple_check_power_status(struct hda_codec *codec, hda_nid_t nid);
-#endif
 #endif
 
 #endif

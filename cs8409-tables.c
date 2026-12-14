@@ -554,14 +554,12 @@ const struct hda_quirk cs8409_fixup_tbl[] = {
 	SND_PCI_QUIRK(0x1028, 0x0C75, "Dolphin", CS8409_DOLPHIN),
 	SND_PCI_QUIRK(0x1028, 0x0C7D, "Dolphin", CS8409_DOLPHIN),
 	SND_PCI_QUIRK(0x1028, 0x0C7F, "Dolphin", CS8409_DOLPHIN),
-#ifdef APPLE_CODECS
 	SND_PCI_QUIRK(0x106b, 0x0e00, "Apple iMac 18,1", CS8409_APPLE_IMAC),
 	SND_PCI_QUIRK(0x106b, 0x0f00, "Apple iMac 18,2", CS8409_APPLE_IMAC),
 	SND_PCI_QUIRK(0x106b, 0x1000, "Apple iMac 18,3/19,1", CS8409_APPLE_IMAC),
 	SND_PCI_QUIRK(0x106b, 0x3300, "Apple MacBookPro 14,1", CS8409_APPLE_MBP_SSM),
 	SND_PCI_QUIRK(0x106b, 0x3600, "Apple MacBookPro 14,2", CS8409_APPLE_MBP_SSM),
 	SND_PCI_QUIRK(0x106b, 0x3900, "Apple MacBookPro 14,3", CS8409_APPLE_MBP_MAX),
-#endif
 	{} /* terminator */
 };
 
@@ -574,20 +572,16 @@ const struct hda_model_fixup cs8409_models[] = {
 	{ .id = CS8409_CYBORG, .name = "cyborg" },
 	{ .id = CS8409_DOLPHIN, .name = "dolphin" },
 	{ .id = CS8409_ODIN, .name = "odin" },
-#ifdef APPLE_CODECS
 	{ .id = CS8409_APPLE_IMAC, .name = "apple-imac" },
 	{ .id = CS8409_APPLE_MBP_SSM, .name = "apple-mbp-ssm" },
 	{ .id = CS8409_APPLE_MBP_MAX, .name = "apple-mbp-max" },
-#endif
 	{}
 };
 
-#ifdef APPLE_CODECS
 static void cs8409_apple_noop_fixup(struct hda_codec *codec,
 				    const struct hda_fixup *fix, int action)
 {
 }
-#endif
 
 const struct hda_fixup cs8409_fixups[] = {
 	[CS8409_BULLSEYE] = {
@@ -640,7 +634,6 @@ const struct hda_fixup cs8409_fixups[] = {
 		.chained = true,
 		.chain_id = CS8409_FIXUPS,
 	},
-#ifdef APPLE_CODECS
 	[CS8409_APPLE_IMAC] = {
 		.type = HDA_FIXUP_FUNC,
 		.v.func = cs8409_apple_noop_fixup,
@@ -653,5 +646,4 @@ const struct hda_fixup cs8409_fixups[] = {
 		.type = HDA_FIXUP_FUNC,
 		.v.func = cs8409_apple_noop_fixup,
 	},
-#endif
 };

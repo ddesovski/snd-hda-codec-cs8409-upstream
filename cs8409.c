@@ -1465,7 +1465,6 @@ static int patch_cs8409(struct hda_codec *codec)
 
 	snd_hda_pick_fixup(codec, cs8409_models, cs8409_fixup_tbl, cs8409_fixups);
 
-#ifdef APPLE_CODECS
 	if (codec->fixup_id == CS8409_APPLE_IMAC ||
 	    codec->fixup_id == CS8409_APPLE_MBP_SSM ||
 	    codec->fixup_id == CS8409_APPLE_MBP_MAX) {
@@ -1473,7 +1472,6 @@ static int patch_cs8409(struct hda_codec *codec)
 		cs8409_free(codec);
 		return cs8409_apple_probe(codec);
 	}
-#endif
 
 	codec_dbg(codec, "Picked ID=%d, VID=%08x, DEV=%08x\n", codec->fixup_id,
 			 codec->bus->pci->subsystem_vendor,
@@ -1616,7 +1614,3 @@ module_hda_codec_driver(cs8409_driver);
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("Cirrus Logic HDA bridge");
-#ifndef CS8409_DRV_VERSION
-#define CS8409_DRV_VERSION "unknown"
-#endif
-MODULE_VERSION(CS8409_DRV_VERSION);

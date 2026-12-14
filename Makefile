@@ -9,8 +9,6 @@ snd-hda-codec-cs8409-objs := cs8409.o cs8409-tables.o cs8409-apple.o cs8409-appl
 obj-m += snd-hda-codec-cs8409.o
 
 ccflags-y += -I$(SRC_DIR)/compat
-ccflags-y += -DCS8409_DRV_VERSION='"$(PKG_VER)"'
-ccflags-y += -DAPPLE_PINSENSE_FIXUP -DAPPLE_CODECS -DCONFIG_SND_HDA_RECONFIG=1
 
 KVER ?= $(shell uname -r)
 KDIR := /lib/modules/$(KVER)

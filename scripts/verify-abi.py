@@ -30,7 +30,6 @@ STRUCTS = [
     ("nid_path",       ["snd_hda_codec_generic"]),
     ("hda_gen_spec",   ["snd_hda_codec_generic"]),
     ("hda_jack_tbl",   ["snd_hda_codec"]),
-    ("hda_cvt_setup",  ["snd_hda_codec"]),
 ]
 
 BTF_BASE = "/sys/kernel/btf/vmlinux"

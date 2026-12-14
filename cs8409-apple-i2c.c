@@ -1,47 +1,7 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* Apple CS8409 vendor coefficient & I2C engine + CS42L83 I2C ops */
 
 #include "cs8409-apple.h"
-
-
-
-// this sets the power state of the AFG node - ie node 0x1
-// this calls hda_sync_power_state
-
-// this checks the node has reached the requested power state
-//state = hda_sync_power_state(codec, nid, power_state);
-//
-
-
-// pigs need local definition as this is a static local function
-
-/*
- * wait until the state is reached, returns the current state
- */
-unsigned int hda_sync_power_state_8409(struct hda_codec *codec,
-                                         hda_nid_t nid,
-                                         unsigned int power_state)
-{
-        unsigned long end_time = jiffies + msecs_to_jiffies(500);
-        unsigned int state, actual_state;
-	mycodec_info(codec, "hda_sync_power_state_8409 to 0x%04x\n",power_state);
-
-        for (;;) {
-                state = snd_hda_codec_read(codec, nid, 0,
-                                           AC_VERB_GET_POWER_STATE, 0);
-                if (state & AC_PWRST_ERROR)
-                        break;
-                actual_state = (state >> 4) & 0x0f;
-                if (actual_state == power_state)
-                        break;
-                if (time_after_eq(jiffies, end_time))
-                        break;
-                /* wait until the codec reachs to the target state */
-                msleep(1);
-        }
-	mycodec_info(codec, "hda_sync_power_state_8409 power state 0x%04x\n",state);
-        return state;
-}
 
 // pigs - need my own power state
 // Apple seems to set node 0x01 - the AFG - primarily
@@ -53,10 +13,11 @@ static unsigned int hda_set_node_power_state_dbg(struct hda_codec *codec, hda_ni
 {
         unsigned int wcaps = get_wcaps(codec, nid);
         unsigned int state = power_state;
-	if (dbgflg) mycodec_info(codec, "hda_set_node_power_state  nid 0x%02x power %d\n",nid,power_state);
+	if (dbgflg) codec_dbg(codec, "hda_set_node_power_state  nid 0x%02x power %d\n",nid,power_state);
         state = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_POWER_STATE, 0);
         if (!(state & AC_PWRST_ERROR)) {
-	        if (state != power_state) {
+	        if (((state >> 4) & 0x0f) != power_state ||
+		    (state & 0x0f) != power_state) {
         	        if (nid == 0x01 || (wcaps & AC_WCAP_POWER)) {
                 	        if (nid != 0x01 && codec->power_filter) {
                         	        state = codec->power_filter(codec, nid, power_state);
@@ -71,7 +32,7 @@ static unsigned int hda_set_node_power_state_dbg(struct hda_codec *codec, hda_ni
                 	        else
                         	        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_POWER_STATE, power_state);
 
-	        	        state = hda_sync_power_state_8409(codec, nid, power_state);
+	        	        state = snd_hda_sync_power_state(codec, nid, power_state);
 		        }
 			else
 				dev_info(hda_codec_dev(codec), "hda_set_node_power_state no power cap!!\n");
@@ -80,7 +41,7 @@ static unsigned int hda_set_node_power_state_dbg(struct hda_codec *codec, hda_ni
 	else {
 		dev_info(hda_codec_dev(codec), "hda_set_node_power_state ERROR!! nid 0x%02x 0x%04x\n",nid, state);
 	}
-	if (dbgflg) mycodec_info(codec, "hda_set_node_power_state end power %d\n",state);
+	if (dbgflg) codec_dbg(codec, "hda_set_node_power_state end power %d\n",state);
 
         return state;
 }
@@ -89,15 +50,6 @@ unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, un
 {
         return hda_set_node_power_state_dbg(codec, nid, power_state, 0);
 }
-
-
-void hda_check_power_state(struct hda_codec *codec, hda_nid_t nid, int flagint)
-{
-        unsigned int state;
-        state = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_POWER_STATE, 0);
-	mycodec_info(codec, "hda_check_power_state nid 0x%02x power 0x%04x %d\n", nid, state, flagint);
-}
-
 
 // go with Apple way??
 // this always does a get with index 0 initially and terminates with a set to 0 finally
@@ -140,18 +92,23 @@ static inline unsigned int __cs_8409_vendor_coef_set_mask(struct hda_codec *code
                             AC_VERB_SET_COEF_INDEX, idx);
         retval = snd_hda_codec_read(codec, CS8409_VENDOR_NID, 0,
                                   AC_VERB_GET_PROC_COEF, 0);
+        if (retval == (unsigned int)-1) {
+                snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
+                                    AC_VERB_SET_COEF_INDEX, 0);
+                return retval;
+        }
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
                             AC_VERB_SET_COEF_INDEX, idx);
         mask_coef = (retval & ~mask) | coef;
         if (srcval != 0)
         {
 		if (srcidx != 0 && mask_coef != srcval)
-			myprintk_dbg("snd_hda_intel: cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) 0x%04x != 0x%04x %d BAD",idx,coef,mask_coef,retval,coef,mask, mask_coef, srcval, srcidx);
+			codec_dbg(codec, "cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) 0x%04x != 0x%04x %d BAD\n",idx,coef,mask_coef,retval,coef,mask, mask_coef, srcval, srcidx);
 	        else
-                        myprintk_dbg("snd_hda_intel: cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) %d",idx,coef,mask_coef,retval,coef,mask,srcidx);
+                        codec_dbg(codec, "cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) %d\n",idx,coef,mask_coef,retval,coef,mask,srcidx);
         }
 	else
-                myprintk_dbg("snd_hda_intel: cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) %d",idx,coef,mask_coef,retval,coef,mask,srcidx);
+                codec_dbg(codec, "cs_8409_vendor_coef_set_mask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x) %d\n",idx,coef,mask_coef,retval,coef,mask,srcidx);
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
                             AC_VERB_SET_PROC_COEF, mask_coef);
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
@@ -161,40 +118,31 @@ static inline unsigned int __cs_8409_vendor_coef_set_mask(struct hda_codec *code
 
 unsigned int cs_8409_vendor_coef_get(struct hda_codec *codec, unsigned int idx)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-        struct cs8409_apple_spec *spec = codec->spec;
+        struct cs8409_spec *spec = codec->spec;
         unsigned int retval;
 
         mutex_lock(&spec->i2c_mux);
         retval = __cs_8409_vendor_coef_get(codec, idx);
         mutex_unlock(&spec->i2c_mux);
         return retval;
-#else
-        return __cs_8409_vendor_coef_get(codec, idx);
-#endif
 }
 
 void cs_8409_vendor_coef_set(struct hda_codec *codec, unsigned int idx,
                                       unsigned int coef)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-        struct cs8409_apple_spec *spec = codec->spec;
+        struct cs8409_spec *spec = codec->spec;
 
         mutex_lock(&spec->i2c_mux);
         if (idx == 0x0000)
                 coef = (coef & ~0x0008U) | (spec->i2c_clck_enabled ? 0x0008U : 0);
         __cs_8409_vendor_coef_set(codec, idx, coef);
         mutex_unlock(&spec->i2c_mux);
-#else
-        __cs_8409_vendor_coef_set(codec, idx, coef);
-#endif
 }
 
 static inline unsigned int cs_8409_vendor_coef_set_mask(struct hda_codec *codec, unsigned int idx,
                                       unsigned int coef, unsigned int mask, unsigned int srcval, int srcidx)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-        struct cs8409_apple_spec *spec = codec->spec;
+        struct cs8409_spec *spec = codec->spec;
         unsigned int retval;
 
         mutex_lock(&spec->i2c_mux);
@@ -205,39 +153,7 @@ static inline unsigned int cs_8409_vendor_coef_set_mask(struct hda_codec *codec,
         retval = __cs_8409_vendor_coef_set_mask(codec, idx, coef, mask, srcval, srcidx);
         mutex_unlock(&spec->i2c_mux);
         return retval;
-#else
-        return __cs_8409_vendor_coef_set_mask(codec, idx, coef, mask, srcval, srcidx);
-#endif
 }
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
-static inline void cs_8409_vendor_enableI2Cclock(struct hda_codec *codec, unsigned int flag)
-{
-
-        unsigned int retval = 0;
-        unsigned int newval = 0;
-
-	// note that apple returns the status value with data value in returned parameter
-	// snd_hda_codec_read just returns value - not sure what happens about errors
-	// looks as tho its assumed -1 is not a valid return value
-	// ah yes - because max val is 16 bit quantity
-
-	retval = cs_8409_vendor_coef_get(codec, 0x0);
-
-	if (retval == -1)
-		return;
-
-	newval = retval;
-	if (flag)
-		newval |= 0x8;
-	else
-		newval = (retval & 0xfffffff7);
-
-	cs_8409_vendor_coef_set(codec, 0x0, newval);
-
-}
-#endif
-
 
 // define i2cRead and i2cWrite functions
 // following Apple
@@ -250,7 +166,7 @@ static unsigned int __cs_8409_vendor_i2cRead(struct hda_codec *codec, unsigned i
 	unsigned int retval;
 	int rdcnt;
 
-        myprintk_dbg("snd_hda_intel: i2cRead 0x%04x 0x%04x: %d",i2c_address,i2c_reg,paged);
+        codec_dbg(codec, "i2cRead 0x%04x 0x%04x: %d\n",i2c_address,i2c_reg,paged);
 
 	hda_set_node_power_state_dbg(codec, codec->core.afg, AC_PWRST_D0, 0);
 	// exit on error
@@ -258,12 +174,7 @@ static unsigned int __cs_8409_vendor_i2cRead(struct hda_codec *codec, unsigned i
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 	// exit on error
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
 	cs8409_enable_i2c_clock(codec);
-#else
-	cs_8409_vendor_enableI2Cclock(codec, 0x1);
-#endif
-
 
 	__cs_8409_vendor_coef_set(codec, 0x59, i2c_address);
 
@@ -329,12 +240,7 @@ sleep2:
 	// probably should mask the data out
 	retval = __cs_8409_vendor_coef_get(codec, 0x5e);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
-	cs_8409_vendor_enableI2Cclock(codec, 0x0);
-	// exit on error
-#endif
-
-        myprintk_dbg("snd_hda_intel: i2cRead 0x%04x 0x%04x:  0x%04x end",i2c_address,i2c_reg,retval);
+        codec_dbg(codec, "i2cRead 0x%04x 0x%04x:  0x%04x end\n",i2c_address,i2c_reg,retval);
 
 	// exit on error
 
@@ -345,8 +251,7 @@ sleep2:
 unsigned int cs_8409_vendor_i2cRead(struct hda_codec *codec, unsigned int i2c_address,
                                             unsigned int i2c_reg, unsigned int paged)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-	struct cs8409_apple_spec *spec = codec->spec;
+	struct cs8409_spec *spec = codec->spec;
 	unsigned int retval;
 
 	mutex_lock(&spec->i2c_mux);
@@ -354,9 +259,6 @@ unsigned int cs_8409_vendor_i2cRead(struct hda_codec *codec, unsigned int i2c_ad
 	mutex_unlock(&spec->i2c_mux);
 
 	return retval;
-#else
-	return __cs_8409_vendor_i2cRead(codec, i2c_address, i2c_reg, paged);
-#endif
 }
 
 static unsigned int __cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned int i2c_address,
@@ -367,7 +269,7 @@ static unsigned int __cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned 
 	unsigned int i2c_reg_data;
 	int rdcnt;
 
-        myprintk_dbg("snd_hda_intel: i2cWrite 0x%04x 0x%04x: 0x%04x %d",i2c_address,i2c_reg,i2c_data,paged);
+        codec_dbg(codec, "i2cWrite 0x%04x 0x%04x: 0x%04x %d\n",i2c_address,i2c_reg,i2c_data,paged);
 
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 	// exit on error
@@ -375,12 +277,7 @@ static unsigned int __cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned 
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 	// exit on error
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
 	cs8409_enable_i2c_clock(codec);
-#else
-	cs_8409_vendor_enableI2Cclock(codec, 0x1);
-#endif
-
 
 	__cs_8409_vendor_coef_set(codec, 0x59, i2c_address);
 
@@ -443,12 +340,7 @@ sleep2:
 		}
 	}
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
-	cs_8409_vendor_enableI2Cclock(codec, 0x0);
-	// exit on error
-#endif
-
-        myprintk_dbg("snd_hda_intel: i2cWrite 0x%04x 0x%04x: 0x%04x %d end",i2c_address,i2c_reg,i2c_data,paged);
+        codec_dbg(codec, "i2cWrite 0x%04x 0x%04x: 0x%04x %d end\n",i2c_address,i2c_reg,i2c_data,paged);
 
 	// exit on error
 
@@ -458,8 +350,7 @@ sleep2:
 unsigned int cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned int i2c_address,
                                       unsigned int i2c_reg, unsigned int i2c_data, unsigned int paged)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-	struct cs8409_apple_spec *spec = codec->spec;
+	struct cs8409_spec *spec = codec->spec;
 	unsigned int retval;
 
 	mutex_lock(&spec->i2c_mux);
@@ -467,9 +358,6 @@ unsigned int cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned int i2c_a
 	mutex_unlock(&spec->i2c_mux);
 
 	return retval;
-#else
-	return __cs_8409_vendor_i2cWrite(codec, i2c_address, i2c_reg, i2c_data, paged);
-#endif
 }
 
 unsigned int cs_8409_vendor_i2cWriteMask(struct hda_codec *codec, unsigned int i2c_address,
@@ -479,24 +367,24 @@ unsigned int cs_8409_vendor_i2cWriteMask(struct hda_codec *codec, unsigned int i
 
         unsigned int retval;
         unsigned int mask_val;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
-	struct cs8409_apple_spec *spec = codec->spec;
+	struct cs8409_spec *spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
-#endif
 
         retval = __cs_8409_vendor_i2cRead(codec, i2c_address, i2c_reg, paged);
+        if (retval == (unsigned int)-1) {
+                mutex_unlock(&spec->i2c_mux);
+                return retval;
+        }
 
 	mask_val = (retval & ~i2c_mask);
 	mask_val |= (i2c_data & i2c_mask);
 
-        myprintk_dbg("snd_hda_intel: i2cWriteMask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)  %d",i2c_address,i2c_reg,mask_val,retval,i2c_data,i2c_mask,paged);
+        codec_dbg(codec, "i2cWriteMask 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)  %d\n",i2c_address,i2c_reg,mask_val,retval,i2c_data,i2c_mask,paged);
 
         retval = __cs_8409_vendor_i2cWrite(codec, i2c_address, i2c_reg, mask_val, paged);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
 	mutex_unlock(&spec->i2c_mux);
-#endif
 
         return retval;
 }
@@ -611,7 +499,7 @@ unsigned int snd_hda_codec_read_check(struct hda_codec *codec, hda_nid_t nid, in
 
 void snd_hda_double_reset(struct hda_codec *codec)
 {
-	mycodec_info(codec, "snd_hda_double_reset\n");
+	codec_dbg(codec, "snd_hda_double_reset\n");
 	// still not clear if this does anything
 	snd_hda_codec_write(codec, codec->core.afg, 0, 0xfff, 0);
 	// so far the double reset seems to give bad results - lots of registers dont compare
@@ -632,13 +520,10 @@ void snd_hda_double_reset(struct hda_codec *codec)
 
 // this contains functions converted to use proper i2c calls
 
-// re-define this here so can turn this off for this file specifically
-#define mycodec_i2c_local_info mycodec_i2c_info
-
 void cs42l83_headset_button_detect_interrupts_off(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_button_detect_interrupts_off\n");
+	codec_dbg(codec, "cs42l83_headset_button_detect_interrupts_off\n");
 
         // this could be AppleHDAMikeyInternalCS8409::disableButtonDetection
         // - this calls 0x1b7c and 0x1b7a
@@ -664,7 +549,7 @@ void cs42l83_headset_button_detect_interrupts_off(struct hda_codec *codec)
 void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_set_hpout_clamp_disable\n");
+	codec_dbg(codec, "cs42l83_headset_set_hpout_clamp_disable\n");
 
         // AppleHDATDM_CS42L83::setHPOutClamp
 
@@ -680,7 +565,7 @@ void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec)
 void cs42l83_complete_jack_detect(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_complete_jack_detect\n");
+	codec_dbg(codec, "cs42l83_complete_jack_detect\n");
 
         // in AppleHDAMikeyInternalCS8409::completeJackDetectUR
 
@@ -710,7 +595,7 @@ void cs42l83_complete_jack_detect(struct hda_codec *codec)
 void cs42l83_power_hs_bias_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_hs_bias_on\n");
+	codec_dbg(codec, "cs42l83_power_hs_bias_on\n");
 
         // AppleHDAMikeyInternalCS8409::powerHSBIAS
 
@@ -761,7 +646,7 @@ void cs42l83_power_hs_bias_on(struct hda_codec *codec)
 void cs42l83_enable_hs_auto_int_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hs_auto_int_on\n");
+	codec_dbg(codec, "cs42l83_enable_hs_auto_int_on\n");
 
         // AppleHDATDM_CS42L83::enableHSDetAutoInt(bool)
         // this involves a read then write
@@ -781,7 +666,7 @@ void cs42l83_unplug_interrupt_setup(struct hda_codec *codec)
         int retval;
         int newval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_unplug_interrupt_setup\n");
+	codec_dbg(codec, "cs42l83_unplug_interrupt_setup\n");
 
         // in AppleHDAMikeyInternalCS8409::completeJackDetectUR
 
@@ -808,7 +693,7 @@ void cs42l83_unplug_interrupt_setup(struct hda_codec *codec)
 void cs42l83_set_hpout_pulldown_off(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_set_hpout_pulldown_off\n");
+	codec_dbg(codec, "cs42l83_set_hpout_pulldown_off\n");
 
         // AppleHDATDM_CS42L83::setHPOutPulldown
 
@@ -823,7 +708,7 @@ void cs42l83_set_hpout_pulldown_off(struct hda_codec *codec)
 void cs42l83_headset_detect_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_detect_on\n");
+	codec_dbg(codec, "cs42l83_headset_detect_on\n");
 
         // this is AppleHDAMikeyInternalCS8409::enableHSDetection
         // this calls readMikey/writeMikey with either 0x8 arg or 0x9 arg
@@ -866,7 +751,7 @@ void cs42l83_headset_detect_off(struct hda_codec *codec)
 {
         int retval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_detect_off\n");
+	codec_dbg(codec, "cs42l83_headset_detect_off\n");
 
         // AppleHDAMikeyInternalCS8409::enableHSDetection
 
@@ -891,7 +776,7 @@ void cs42l83_enable_hs_auto_int_off(struct hda_codec *codec)
         int retval;
         int newval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hs_auto_int_off\n");
+	codec_dbg(codec, "cs42l83_enable_hs_auto_int_off\n");
 
         // from AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
 
@@ -914,7 +799,7 @@ int cs42l83_headset_type(struct hda_codec *codec)
 {
         int retval_type;
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_type\n");
+	codec_dbg(codec, "cs42l83_headset_type\n");
 
         // this is readMikey function 0xb
 
@@ -936,7 +821,7 @@ int cs42l83_headset_type(struct hda_codec *codec)
 void cs42l83_set_hpout_pulldown_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_set_hpout_pulldown_on\n");
+	codec_dbg(codec, "cs42l83_set_hpout_pulldown_on\n");
 
         // AppleHDATDM_CS42L83::setHPOutPulldown(bool)
 
@@ -953,7 +838,7 @@ void cs42l83_set_hpout_pulldown_on(struct hda_codec *codec)
 void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_set_hpout_clamp_enable\n");
+	codec_dbg(codec, "cs42l83_set_hpout_clamp_enable\n");
 
         // AppleHDATDM_CS42L83::setHPOutClamp
 
@@ -969,7 +854,7 @@ void cs42l83_headset_mike_detect_off(struct hda_codec *codec)
         int retval;
         int newval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_mike_detect_off\n");
+	codec_dbg(codec, "cs42l83_headset_mike_detect_off\n");
 
         // in AppleHDAMikeyInternalCS8409::handleTypeDetectUR
 
@@ -989,7 +874,7 @@ void cs42l83_headset_mike_detect_off(struct hda_codec *codec)
 void cs42l83_power_hs_bias_off(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_hs_bias_off\n");
+	codec_dbg(codec, "cs42l83_power_hs_bias_off\n");
 
         // multiple calls to this
         // AppleHDAMikeyInternalCS8409::handleTypeDetectUR
@@ -1030,7 +915,7 @@ void cs42l83_enable_hsbias_auto_clamp_on(struct hda_codec *codec)
 {
 
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hsbias_auto_clamp_on\n");
+	codec_dbg(codec, "cs42l83_enable_hsbias_auto_clamp_on\n");
 
 	// in AppleHDAMikeyInternalCS4208::handleTypeDetectUR
 
@@ -1055,7 +940,7 @@ void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec)
 {
 
 
-        mycodec_i2c_local_info(codec, "cs42l83_enable_hsbias_auto_clamp_off0\n");
+        codec_dbg(codec, "cs42l83_enable_hsbias_auto_clamp_off0\n");
 
         // in AppleHDAMikeyInternalCS4208::handleTypeDetectUR
 
@@ -1078,7 +963,7 @@ void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec)
 void cs42l83_setup_button_detect(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_setup_button_detect\n");
+	codec_dbg(codec, "cs42l83_setup_button_detect\n");
 
         // AppleHDAMikeyInternalCS8409::setupButtonDetection
 
@@ -1124,7 +1009,7 @@ void cs42l83_setup_button_detect(struct hda_codec *codec)
 void cs42l83_power_hs_bias_button_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_hs_bias_button_on\n");
+	codec_dbg(codec, "cs42l83_power_hs_bias_button_on\n");
 
         // in AppleHDAMikeyInternalCS8409::setupButtonDetection
 
@@ -1157,7 +1042,7 @@ void cs42l83_enable_hsbias_auto_clamp_off1(struct hda_codec *codec)
 {
 
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hsbias_auto_clamp_off1\n");
+	codec_dbg(codec, "cs42l83_enable_hsbias_auto_clamp_off1\n");
 
         // in AppleHDAMikeyInternalCS8409::setupButtonDetection
 
@@ -1183,7 +1068,7 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
         int ret_state1 = 0;
         int ret_state2 = 0;
 
-	mycodec_i2c_local_info(codec, "cs42l83_handle_button_detect\n");
+	codec_dbg(codec, "cs42l83_handle_button_detect\n");
 
         // AppleHDAMikeyInternalCS8409::handleButtonDetectUR
 
@@ -1240,7 +1125,7 @@ int cs42l83_mike_connected(struct hda_codec *codec)
 	int ret_connect = 0;
 	int retval = 0;
 
-	mycodec_i2c_local_info(codec, "cs42l83_mike_connected\n");
+	codec_dbg(codec, "cs42l83_mike_connected\n");
 
         // from AppleHDAMikeyInternalCS8409::handleButtonDetectUR
 
@@ -1281,7 +1166,7 @@ int cs42l83_mike_connected(struct hda_codec *codec)
 void cs42l83_configure_int_mclk(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_configure_int_mclk\n");
+	codec_dbg(codec, "cs42l83_configure_int_mclk\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1328,7 +1213,7 @@ void cs42l83_configure_int_mclk(struct hda_codec *codec)
 void cs42l83_power_onoff(struct hda_codec *codec, bool onflag)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_onoff\n");
+	codec_dbg(codec, "cs42l83_power_onoff\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1368,7 +1253,7 @@ void cs42l83_power_onoff(struct hda_codec *codec, bool onflag)
 void cs42l83_configure_serial_port(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_configure_serial_port\n");
+	codec_dbg(codec, "cs42l83_configure_serial_port\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1411,7 +1296,7 @@ void cs42l83_output_set_input_sample_rate(struct hda_codec *codec)
 	//             - so the register is labelled the Input sample rate!!
         int ret_fs_rate;
 
-	mycodec_i2c_local_info(codec, "cs42l83_output_set_input_sample_rate\n");
+	codec_dbg(codec, "cs42l83_output_set_input_sample_rate\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1446,7 +1331,7 @@ void cs42l83_output_set_input_sample_rate(struct hda_codec *codec)
 void cs42l83_setup_audio_output(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_setup_audio_output\n");
+	codec_dbg(codec, "cs42l83_setup_audio_output\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1480,7 +1365,7 @@ void cs42l83_setup_audio_output(struct hda_codec *codec)
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x2001, 0x000d, 1); // snd_hda
 
         {
-                struct cs8409_apple_spec *spec = codec->spec;
+                struct cs8409_spec *spec = codec->spec;
                 unsigned int vol_l = (spec->hp_mute[0] || spec->hp_vol[0] == 0) ?
                                      0x3f : (63 - spec->hp_vol[0]);
                 unsigned int vol_r = (spec->hp_mute[1] || spec->hp_vol[1] == 0) ?
@@ -1503,7 +1388,7 @@ void cs42l83_setup_audio_output(struct hda_codec *codec)
 void cs42l83_buffers_onoff(struct hda_codec *codec, bool onflag)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_buffers_onoff\n");
+	codec_dbg(codec, "cs42l83_buffers_onoff\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1531,7 +1416,7 @@ void cs42l83_buffers_onoff(struct hda_codec *codec, bool onflag)
 void cs42l83_headset_enable_on(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_enable_on\n");
+	codec_dbg(codec, "cs42l83_headset_enable_on\n");
 
 	// looks as tho this is only enabling the headphone component
 	// - doesnt seem to be needed for the headset mike to work
@@ -1558,7 +1443,7 @@ void cs42l83_plugin_interrupt_setup(struct hda_codec *codec)
         int retval;
         int newval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_plugin_interrupt_setup\n");
+	codec_dbg(codec, "cs42l83_plugin_interrupt_setup\n");
 
         // in AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
 
@@ -1575,7 +1460,7 @@ void cs42l83_plugin_interrupt_setup(struct hda_codec *codec)
         // so reading 0x1b7b seems to lead to 2 UNSOL events
         // one with interrupt set followed by one with interrupt cleared
 
-        mycodec_info(codec, "command cs42l83_plugin_interrupt_setup start\n");
+        codec_dbg(codec, "command cs42l83_plugin_interrupt_setup start\n");
 
 
         cs_8409_vendor_i2cRead(codec, 0x90, 0x1b7b, 1); // snd_hda
@@ -1584,11 +1469,11 @@ void cs42l83_plugin_interrupt_setup(struct hda_codec *codec)
 
         newval = (retval & 0x9f) | 0x20;
 
-        myprintk_dbg("snd_hda_intel: cs42l83_plugin_interrupt_setup 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)",0x90,0x1b79,newval,0x00a0,retval,0x00c0);
+        codec_dbg(codec, "cs42l83_plugin_interrupt_setup 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b79,newval,0x00a0,retval,0x00c0);
 
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x1b79, 0x00a0, 1); // snd_hda
 
-        mycodec_info(codec, "command cs42l83_plugin_interrupt_setup end\n");
+        codec_dbg(codec, "command cs42l83_plugin_interrupt_setup end\n");
 }
 
 void cs42l83_headset_detect2_off(struct hda_codec *codec)
@@ -1596,7 +1481,7 @@ void cs42l83_headset_detect2_off(struct hda_codec *codec)
         int retval;
         int newval;
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_detect2_off\n");
+	codec_dbg(codec, "cs42l83_headset_detect2_off\n");
 
         // in AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
 
@@ -1614,7 +1499,7 @@ void cs42l83_headset_detect2_off(struct hda_codec *codec)
 
         newval = (retval | 0x38);
 
-        myprintk_dbg("snd_hda_intel: cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)",0x90,0x1b7a,newval,0x00ff,retval,0x00ff);
+        codec_dbg(codec, "cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b7a,newval,0x00ff,retval,0x00ff);
 
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x1b7a, 0x00ff, 1); // snd_hda
 
@@ -1623,7 +1508,7 @@ void cs42l83_headset_detect2_off(struct hda_codec *codec)
 
         newval = (retval & 0xe7);
 
-        myprintk_dbg("snd_hda_intel: cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)",0x90,0x1b7c,newval,0x00a0,retval,0x00c0);
+        codec_dbg(codec, "cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b7c,newval,0x00a0,retval,0x00c0);
 
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x1b74, 0x0003, 1); // snd_hda
 
@@ -1633,7 +1518,7 @@ void cs42l83_enable_hsbias_auto_clamp_off3(struct hda_codec *codec)
 {
 
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hsbias_auto_clamp_off3\n");
+	codec_dbg(codec, "cs42l83_enable_hsbias_auto_clamp_off3\n");
 
         // in AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
 
@@ -1654,7 +1539,7 @@ void cs42l83_enable_hsbias_auto_clamp_off3(struct hda_codec *codec)
 void cs42l83_disable_button_interrupts(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_disable_button_interrupts\n");
+	codec_dbg(codec, "cs42l83_disable_button_interrupts\n");
 
         // AppleHDAMikeyInternalCS8409::setupButtonDetection
 
@@ -1678,7 +1563,7 @@ void cs42l83_disable_button_interrupts(struct hda_codec *codec)
 void cs42l83_unplug_headset_detect_off(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_unplug_headset_detect_off\n");
+	codec_dbg(codec, "cs42l83_unplug_headset_detect_off\n");
 
         // this is AppleHDAMikeyInternalCS8409::enableHSDetection
         // this calls readMikey/writeMikey with 0x8 arg and 0x9 arg
@@ -1701,7 +1586,7 @@ void cs42l83_unplug_headset_detect_off(struct hda_codec *codec)
 void cs42l83_headset_switch_control(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_switch_control\n");
+	codec_dbg(codec, "cs42l83_headset_switch_control\n");
 
         // from AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
 
@@ -1728,7 +1613,7 @@ void cs42l83_headset_switch_control(struct hda_codec *codec)
 void cs42l83_headset_enable_off(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_enable_off\n");
+	codec_dbg(codec, "cs42l83_headset_enable_off\n");
 
         // in AppleHDATDM_CS42L83::enable - 0x22cb
         // from AppleHDATDM_CS42L83::_powerOffCodecOutput
@@ -1745,7 +1630,7 @@ void cs42l83_headset_enable_off(struct hda_codec *codec)
         //          0x107e - undocumented Global
         //                   set to 0x00
 
-        myprintk("snd_hda_intel: cs42l83_headset_enable_off start\n");
+        codec_dbg(codec, "cs42l83_headset_enable_off start\n");
 
 
         cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x2001, 0x0c, 0x0c, 1); // snd_hda
@@ -1755,7 +1640,7 @@ void cs42l83_headset_enable_off(struct hda_codec *codec)
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x2102, 0x0020, 1); // snd_hda
         cs_8409_vendor_i2cWrite(codec, 0x90, 0x107e, 0x0000, 1); // snd_hda
 
-        myprintk("snd_hda_intel: cs42l83_headset_enable_off end\n");
+        codec_dbg(codec, "cs42l83_headset_enable_off end\n");
 
 }
 
@@ -1763,7 +1648,7 @@ void cs42l83_headset_enable_off(struct hda_codec *codec)
 void cs42l83_power_off_codec_output(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_off_codec_output\n");
+	codec_dbg(codec, "cs42l83_power_off_codec_output\n");
 
         // in AppleHDATDM_CS42L83::enable or AppleHDATDM_CS42L83::setPowerState
         // AppleHDATDM_CS42L83::_powerOffCodecOutput
@@ -1785,7 +1670,7 @@ void cs42l83_power_off_codec_output(struct hda_codec *codec)
 void cs42l83_power_off_codec_input(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_power_off_codec_input\n");
+	codec_dbg(codec, "cs42l83_power_off_codec_input\n");
 
         // in AppleHDATDM_CS42L83::enable or AppleHDATDM_CS42L83::setPowerState
         // AppleHDATDM_CS42L83::_powerOffCodecInput
@@ -1819,7 +1704,7 @@ void cs42l83_input_set_output_sample_rate(struct hda_codec *codec)
 
         int ret_fs_rate;
 
-	mycodec_i2c_local_info(codec, "cs42l83_input_set_output_sample_rate\n");
+	codec_dbg(codec, "cs42l83_input_set_output_sample_rate\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1854,7 +1739,7 @@ void cs42l83_input_set_output_sample_rate(struct hda_codec *codec)
 void cs42l83_mike_setup_audio_input(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_mike_setup_audio_input\n");
+	codec_dbg(codec, "cs42l83_mike_setup_audio_input\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1875,7 +1760,7 @@ void cs42l83_mike_setup_audio_input(struct hda_codec *codec)
 void cs42l83_mike_enable(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_mike_enable\n");
+	codec_dbg(codec, "cs42l83_mike_enable\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1894,7 +1779,7 @@ void cs42l83_mike_enable(struct hda_codec *codec)
 void cs42l83_mike_disable(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_mike_disable\n");
+	codec_dbg(codec, "cs42l83_mike_disable\n");
 
         // in AppleHDATDM_CS42L83::enable
 
@@ -1916,7 +1801,7 @@ void cs42l83_headset_mike_pin_enable(struct hda_codec *codec)
 {
         int retval = 0;
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_mike_pin_enable\n");
+	codec_dbg(codec, "cs42l83_headset_mike_pin_enable\n");
 
         // why twice??
 
@@ -1933,7 +1818,7 @@ void cs42l83_headset_mike_pin_enable(struct hda_codec *codec)
 void cs42l83_configure_headset_button_interrupts(struct hda_codec *codec)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_configure_headset_button_interrupts\n");
+	codec_dbg(codec, "cs42l83_configure_headset_button_interrupts\n");
 
         // from AppleHDAMikeyInternalCS8409::handleButtonDetectUR(unsigned int)
 
@@ -1956,7 +1841,7 @@ void cs42l83_enable_hsbias_auto_clamp_off2(struct hda_codec *codec)
 {
 
 
-	mycodec_i2c_local_info(codec, "cs42l83_enable_hsbias_auto_clamp_off2\n");
+	codec_dbg(codec, "cs42l83_enable_hsbias_auto_clamp_off2\n");
 
         // in AppleHDAMikeyInternalCS8409::setupButtonDetection
 
@@ -1979,7 +1864,7 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec)
 
         int updval;
 
-        mycodec_i2c_local_info(codec, "cs42l83_hsbias_sense_on\n");
+        codec_dbg(codec, "cs42l83_hsbias_sense_on\n");
 
         // in AppleHDAMikeyInternalCS8409::handleButtonDetectUR
 
@@ -2001,7 +1886,7 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec)
 void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute)
 {
 
-	mycodec_i2c_local_info(codec, "cs42l83_headset_mike_adc_unmutevol\n");
+	codec_dbg(codec, "cs42l83_headset_mike_adc_unmutevol\n");
 
 	// in AppleHDATDM_CS42L83::enableExtMicrophone
 
