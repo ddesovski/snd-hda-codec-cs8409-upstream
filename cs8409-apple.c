@@ -468,8 +468,7 @@ int cs8409_apple_build_controls(struct hda_codec *codec)
 	// if the nid has no PIN_SENSE then these will be phantom jacks (which means treated as always plugged in)
 
 	snd_hda_jack_add_kctl(codec, CS8409_CS42L83_HP_PIN_NID, "Headphone", false,
-			      SND_JACK_HEADPHONE | SND_JACK_BTN_0 | SND_JACK_BTN_1 | SND_JACK_BTN_2,
-			      cs_8409_headset_keymap);
+			      SND_JACK_HEADPHONE, cs_8409_headset_keymap);
 
 	err = snd_hda_gen_build_controls(codec);
 	if (err < 0)
@@ -951,6 +950,8 @@ static struct cs8409_spec *cs8409_apple_alloc_spec(struct hda_codec *codec)
 
 static const DECLARE_TLV_DB_SCALE(cs8409_apple_spk_db_scale, -10350, 50, 1);
 static const DECLARE_TLV_DB_SCALE(cs8409_apple_hp_db_scale, -6300, 100, 1);
+static const DECLARE_TLV_DB_SCALE(cs8409_apple_mic_db_scale, -9700, 100, 1);
+static const DECLARE_TLV_DB_SCALE(cs8409_apple_mic_boost_db_scale, 0, 2000, 0);
 
 static void cs_8409_apple_apply_spk_vol(struct hda_codec *codec, int ch)
 {
@@ -1190,6 +1191,181 @@ static const struct snd_kcontrol_new cs_8409_apple_hp_sw_ctrl = {
 	.put = cs_8409_apple_hp_sw_put,
 };
 
+static void cs_8409_apple_apply_mic_vol(struct hda_codec *codec)
+{
+	struct cs8409_spec *spec = codec->spec;
+	unsigned int val = (spec->mic_mute || spec->mic_vol == 0) ?
+			   0x9f : ((unsigned int)(s8)((int)spec->mic_vol - 97) & 0xff);
+
+	cs_8409_vendor_i2cWrite(codec, 0x90, 0x1d03, val, 1);
+}
+
+static void cs_8409_apple_apply_mic_boost(struct hda_codec *codec)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x1d01, 0x01,
+				    spec->mic_boost ? 0x01 : 0x00, 1);
+}
+
+static int cs_8409_apple_mic_vol_info(struct snd_kcontrol *kcontrol,
+				      struct snd_ctl_elem_info *uinfo)
+{
+	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+	uinfo->count = 1;
+	uinfo->value.integer.min = 0;
+	uinfo->value.integer.max = 109;
+	uinfo->value.integer.step = 1;
+	return 0;
+}
+
+static int cs_8409_apple_mic_vol_get(struct snd_kcontrol *kcontrol,
+				     struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+
+	if (!spec)
+		return -ENODEV;
+
+	ucontrol->value.integer.value[0] = READ_ONCE(spec->mic_vol);
+	return 0;
+}
+
+static int cs_8409_apple_mic_vol_put(struct snd_kcontrol *kcontrol,
+				     struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+	long val;
+	int changed = 0;
+	bool locked;
+
+	if (!spec)
+		return -ENODEV;
+
+	val = clamp_t(long, ucontrol->value.integer.value[0], 0, 109);
+	locked = cs_8409_apple_lock(spec);
+	if (spec->mic_vol != (unsigned int)val) {
+		spec->mic_vol = (unsigned int)val;
+		changed = 1;
+		if (spec->capturing && spec->capturing_headset)
+			cs_8409_apple_apply_mic_vol(codec);
+	}
+	cs_8409_apple_unlock(spec, locked);
+	return changed;
+}
+
+static int cs_8409_apple_mic_sw_get(struct snd_kcontrol *kcontrol,
+				    struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+
+	if (!spec)
+		return -ENODEV;
+
+	ucontrol->value.integer.value[0] = !READ_ONCE(spec->mic_mute);
+	return 0;
+}
+
+static int cs_8409_apple_mic_sw_put(struct snd_kcontrol *kcontrol,
+				    struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+	unsigned int mute;
+	int changed = 0;
+	bool locked;
+
+	if (!spec)
+		return -ENODEV;
+
+	mute = !ucontrol->value.integer.value[0];
+	locked = cs_8409_apple_lock(spec);
+	if (spec->mic_mute != mute) {
+		spec->mic_mute = mute;
+		changed = 1;
+		if (spec->capturing && spec->capturing_headset)
+			cs_8409_apple_apply_mic_vol(codec);
+	}
+	cs_8409_apple_unlock(spec, locked);
+	return changed;
+}
+
+static int cs_8409_apple_mic_boost_info(struct snd_kcontrol *kcontrol,
+					struct snd_ctl_elem_info *uinfo)
+{
+	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+	uinfo->count = 1;
+	uinfo->value.integer.min = 0;
+	uinfo->value.integer.max = 1;
+	uinfo->value.integer.step = 1;
+	return 0;
+}
+
+static int cs_8409_apple_mic_boost_get(struct snd_kcontrol *kcontrol,
+				       struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+
+	if (!spec)
+		return -ENODEV;
+
+	ucontrol->value.integer.value[0] = READ_ONCE(spec->mic_boost);
+	return 0;
+}
+
+static int cs_8409_apple_mic_boost_put(struct snd_kcontrol *kcontrol,
+				       struct snd_ctl_elem_value *ucontrol)
+{
+	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
+	struct cs8409_spec *spec = codec->spec;
+	long val;
+	int changed = 0;
+	bool locked;
+
+	if (!spec)
+		return -ENODEV;
+
+	val = clamp_t(long, ucontrol->value.integer.value[0], 0, 1);
+	locked = cs_8409_apple_lock(spec);
+	if (spec->mic_boost != (unsigned int)val) {
+		spec->mic_boost = (unsigned int)val;
+		changed = 1;
+		if (spec->capturing && spec->capturing_headset)
+			cs_8409_apple_apply_mic_boost(codec);
+	}
+	cs_8409_apple_unlock(spec, locked);
+	return changed;
+}
+
+static const struct snd_kcontrol_new cs_8409_apple_mic_vol_ctrl = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.access = SNDRV_CTL_ELEM_ACCESS_READWRITE | SNDRV_CTL_ELEM_ACCESS_TLV_READ,
+	.info = cs_8409_apple_mic_vol_info,
+	.get = cs_8409_apple_mic_vol_get,
+	.put = cs_8409_apple_mic_vol_put,
+	.tlv = { .p = cs8409_apple_mic_db_scale },
+};
+
+static const struct snd_kcontrol_new cs_8409_apple_mic_sw_ctrl = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.info = snd_ctl_boolean_mono_info,
+	.get = cs_8409_apple_mic_sw_get,
+	.put = cs_8409_apple_mic_sw_put,
+};
+
+static const struct snd_kcontrol_new cs_8409_apple_mic_boost_ctrl = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.access = SNDRV_CTL_ELEM_ACCESS_READWRITE | SNDRV_CTL_ELEM_ACCESS_TLV_READ,
+	.info = cs_8409_apple_mic_boost_info,
+	.get = cs_8409_apple_mic_boost_get,
+	.put = cs_8409_apple_mic_boost_put,
+	.tlv = { .p = cs8409_apple_mic_boost_db_scale },
+};
+
 int cs8409_apple_probe(struct hda_codec *codec)
 {
         struct cs8409_spec *spec;
@@ -1224,6 +1400,9 @@ int cs8409_apple_probe(struct hda_codec *codec)
         spec->hp_vol[1] = 63;
         spec->hp_mute[0] = 0;
         spec->hp_mute[1] = 0;
+        spec->mic_vol = 109;
+        spec->mic_mute = 0;
+        spec->mic_boost = 1;
 
 
         // so it appears we need to explicitly apply pre probe fixups here
@@ -1607,6 +1786,15 @@ int cs8409_apple_probe(struct hda_codec *codec)
 				  &cs_8409_apple_hp_vol_ctrl) ||
 	    !snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Switch",
 				  &cs_8409_apple_hp_sw_ctrl)) {
+		err = -ENOMEM;
+		goto error;
+	}
+	if (!snd_hda_gen_add_kctl(&spec->gen, "Mic Capture Volume",
+				  &cs_8409_apple_mic_vol_ctrl) ||
+	    !snd_hda_gen_add_kctl(&spec->gen, "Mic Capture Switch",
+				  &cs_8409_apple_mic_sw_ctrl) ||
+	    !snd_hda_gen_add_kctl(&spec->gen, "Mic Boost Volume",
+				  &cs_8409_apple_mic_boost_ctrl)) {
 		err = -ENOMEM;
 		goto error;
 	}

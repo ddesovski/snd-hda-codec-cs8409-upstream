@@ -466,6 +466,9 @@ struct cs8409_spec {
 	unsigned int spk_mute[2];  /* TAS5764L hardware mute L/R (0=unmuted, 1=muted) */
 	unsigned int hp_vol[2];    /* CS42L83 hardware volume L/R (0..63, 63=0dB, 0=mute) */
 	unsigned int hp_mute[2];   /* CS42L83 hardware mute L/R (0=unmuted, 1=muted) */
+	unsigned int mic_vol;      /* CS42L83 ADC volume (0..109 -> -97..+12dB, 0=mute) */
+	unsigned int mic_mute;     /* CS42L83 ADC mute (0=unmuted, 1=muted) */
+	unsigned int mic_boost;    /* CS42L83 ADC +20dB digital boost (0=0dB, 1=+20dB) */
 
 	// changing coding - OSX sets up the format on plugin
 	// then does some minimal setup when start play

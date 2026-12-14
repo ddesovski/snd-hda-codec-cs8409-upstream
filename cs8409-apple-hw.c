@@ -4338,7 +4338,7 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
 {
         int retval = 0;
         int retint = 0;
-        int last_retint = 0;
+        int status = 0;
         int loopmax = 11;
         int loopcnt = 0;
 
@@ -4362,9 +4362,11 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
         while (1)
         {
 
-                retint = cs42l83_read_status_and_clear_interrupt(codec);
+                status = cs42l83_read_status_and_clear_interrupt(codec);
+                retint |= status;
 
-                codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt - UNSOL status 0x%08x\n",retint);
+                codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt - UNSOL status 0x%08x accum 0x%08x\n",
+                          status, retint);
 
                 retval = read_gpio_status_check(codec);
 
@@ -4381,8 +4383,6 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
                         codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt - interrupt %d clear\n",loopcnt);
                         break;
                 }
-
-                last_retint = retint;
 
                 // so this code definitely has a 10 IOSleep sleep call ie 10 ms
                 // but from the logs it is much closer to 50 ms
@@ -5302,6 +5302,7 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 
 
                         cs_8409_enable_headset_streaming(codec);
+                        spec->headset_play_format_setup_needed = 0;
 
 
                         // the following is just cs_8409_enable_headset_streaming
@@ -5810,7 +5811,11 @@ static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
 
 static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
 {
+        struct cs8409_spec *spec = codec->spec;
         int btn_state = 0;
+
+        if (!spec || !spec->have_buttons)
+                return;
 
         codec_dbg(codec, "cs_8409_headset_button_event  buttons 0x%08x\n", buttons);
 
@@ -5821,8 +5826,10 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
         if (buttons & BUTTON_DOWN_PRESS)
                 btn_state |= SND_JACK_BTN_2;
 
-        snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
-        cs_8409_cs42l83_jack_report_sync(codec);
+        if (btn_state) {
+                snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
+                cs_8409_cs42l83_jack_report_sync(codec);
+        }
 }
 
 

@@ -1885,14 +1885,24 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec)
 
 void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute)
 {
+	struct cs8409_spec *spec = codec->spec;
 
 	codec_dbg(codec, "cs42l83_headset_mike_adc_unmutevol\n");
 
+	if (!spec)
+		return;
+
 	// in AppleHDATDM_CS42L83::enableExtMicrophone
 
-	if (unmute)
-		cs_8409_vendor_i2cWrite(codec, 0x90, 0x1d03, 0x0000, 1); // snd_hda
-	else
+	if (unmute) {
+		unsigned int val = (spec->mic_mute || spec->mic_vol == 0) ?
+				   0x9f : ((unsigned int)(s8)((int)spec->mic_vol - 97) & 0xff);
+
+		cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x1d01, 0x01,
+					    spec->mic_boost ? 0x01 : 0x00, 1);
+		cs_8409_vendor_i2cWrite(codec, 0x90, 0x1d03, val, 1); // snd_hda
+	} else {
 		cs_8409_vendor_i2cWrite(codec, 0x90, 0x1d03, 0x0080, 1); // snd_hda
+	}
 }
 
