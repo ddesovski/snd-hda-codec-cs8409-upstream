@@ -83,6 +83,69 @@ static inline void cs8409_vendor_coef_set(struct hda_codec *codec, unsigned int 
 	snd_hda_codec_write(codec, CS8409_PIN_VENDOR_WIDGET, 0, AC_VERB_SET_PROC_COEF, coef);
 }
 
+int cs8409_vendor_coef_get_locked(struct hda_codec *codec, unsigned int idx)
+{
+	struct cs8409_spec *spec = codec->spec;
+	int retval;
+
+	mutex_lock(&spec->i2c_mux);
+	retval = cs8409_vendor_coef_get(codec, idx);
+	mutex_unlock(&spec->i2c_mux);
+	return retval;
+}
+
+void cs8409_vendor_coef_set_locked(struct hda_codec *codec, unsigned int idx,
+				   unsigned int coef)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	mutex_lock(&spec->i2c_mux);
+	if (idx == CS8409_DEV_CFG1)
+		coef = (coef & ~0x0008U) | (spec->i2c_clck_enabled ? 0x0008U : 0);
+	cs8409_vendor_coef_set(codec, idx, coef);
+	mutex_unlock(&spec->i2c_mux);
+}
+
+int cs8409_vendor_coef_update(struct hda_codec *codec, unsigned int idx,
+			      unsigned int mask, unsigned int val)
+{
+	struct cs8409_spec *spec = codec->spec;
+	int cur;
+	unsigned int new_val;
+
+	mutex_lock(&spec->i2c_mux);
+	cur = cs8409_vendor_coef_get(codec, idx);
+	if ((unsigned int)cur == (unsigned int)-1) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EIO;
+	}
+	if (idx == CS8409_DEV_CFG1) {
+		mask |= 0x0008U;
+		val = (val & ~0x0008U) | (spec->i2c_clck_enabled ? 0x0008U : 0);
+	}
+	new_val = ((unsigned int)cur & ~mask) | (val & mask);
+	cs8409_vendor_coef_set(codec, idx, new_val);
+	mutex_unlock(&spec->i2c_mux);
+	return 0;
+}
+
+static void cs8409_apple_i2c_prepare(struct hda_codec *codec)
+{
+	unsigned int state;
+
+	state = snd_hda_codec_read(codec, codec->core.afg, 0,
+				   AC_VERB_GET_POWER_STATE, 0);
+	if (!(state & AC_PWRST_ERROR) &&
+	    (((state >> 4) & 0x0f) != AC_PWRST_D0 ||
+	     (state & 0x0f) != AC_PWRST_D0)) {
+		snd_hda_codec_write(codec, codec->core.afg, 0,
+				    AC_VERB_SET_POWER_STATE, AC_PWRST_D0);
+		snd_hda_sync_power_state(codec, codec->core.afg, AC_PWRST_D0);
+	}
+	snd_hda_codec_write(codec, CS8409_PIN_VENDOR_WIDGET, 0,
+			    AC_VERB_SET_PROC_STATE, 0x00000001);
+}
+
 /*
  * cs8409_enable_i2c_clock - Disable I2C clocks
  * @codec: the codec instance
@@ -130,6 +193,9 @@ void cs8409_disable_i2c_clock_worker(struct work_struct *work)
 void cs8409_enable_i2c_clock(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
+
+	if (spec->apple)
+		cs8409_apple_i2c_prepare(codec);
 
 	/* Cancel the disable timer, but do not wait for any running disable functions to finish.
 	 * If the disable timer runs out before cancel, the delayed work thread will be blocked,
@@ -204,7 +270,7 @@ static int cs8409_i2c_set_page(struct sub_codec *scodec, unsigned int i2c_reg)
  *
  * Returns negative on error, otherwise returns read value in bits 0-7.
  */
-static int cs8409_i2c_read(struct sub_codec *scodec, unsigned int addr)
+int cs8409_i2c_read(struct sub_codec *scodec, unsigned int addr)
 {
 	struct hda_codec *codec = scodec->codec;
 	struct cs8409_spec *spec = codec->spec;
@@ -247,7 +313,7 @@ error:
  *
  * Returns negative on error, values are read into value element of cs8409_i2c_param sequence.
  */
-static int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq, int count)
+int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq, int count)
 {
 	struct hda_codec *codec = scodec->codec;
 	struct cs8409_spec *spec = codec->spec;
@@ -258,6 +324,7 @@ static int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_para
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
 	for (i = 0; i < count; i++) {
@@ -292,7 +359,7 @@ error:
  *
  * Returns negative on error, otherwise returns 0.
  */
-static int cs8409_i2c_write(struct sub_codec *scodec, unsigned int addr, unsigned int value)
+int cs8409_i2c_write(struct sub_codec *scodec, unsigned int addr, unsigned int value)
 {
 	struct hda_codec *codec = scodec->codec;
 	struct cs8409_spec *spec = codec->spec;
@@ -332,8 +399,8 @@ error:
  *
  * Returns negative on error.
  */
-static int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i2c_param *seq,
-				 int count)
+int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i2c_param *seq,
+			  int count)
 {
 	struct hda_codec *codec = scodec->codec;
 	struct cs8409_spec *spec = codec->spec;
@@ -344,6 +411,7 @@ static int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
 	for (i = 0; i < count; i++) {
@@ -370,6 +438,113 @@ static int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i
 error:
 	mutex_unlock(&spec->i2c_mux);
 	codec_err(codec, "I2C Bulk Write Failed 0x%02x\n", scodec->addr);
+	return -EIO;
+}
+
+void cs8409_i2c_reset_cache(struct hda_codec *codec)
+{
+	struct cs8409_spec *spec = codec->spec;
+	int i;
+
+	if (!spec)
+		return;
+
+	mutex_lock(&spec->i2c_mux);
+	spec->dev_addr = 0;
+	for (i = 0; i < spec->num_scodecs; i++) {
+		if (spec->scodecs[i])
+			spec->scodecs[i]->last_page = 0;
+	}
+	mutex_unlock(&spec->i2c_mux);
+}
+
+int cs8409_i2c_update_bits(struct sub_codec *scodec, unsigned int addr,
+			   unsigned int mask, unsigned int value)
+{
+	struct hda_codec *codec = scodec->codec;
+	struct cs8409_spec *spec = codec->spec;
+	unsigned int i2c_reg_data;
+	unsigned int cur, new_val;
+
+	if (scodec->suspended)
+		return -EPERM;
+
+	mutex_lock(&spec->i2c_mux);
+	cs8409_enable_i2c_clock(codec);
+	cs8409_set_i2c_dev_addr(codec, scodec->addr);
+
+	if (cs8409_i2c_set_page(scodec, addr))
+		goto error;
+
+	i2c_reg_data = (addr << 8) & 0x0ffff;
+	cs8409_vendor_coef_set(codec, CS8409_I2C_QREAD, i2c_reg_data);
+	if (cs8409_i2c_wait_complete(codec) < 0)
+		goto error;
+
+	cur = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD) & 0x0ff;
+	new_val = (cur & ~mask) | (value & mask);
+
+	i2c_reg_data = ((addr << 8) & 0x0ff00) | (new_val & 0x0ff);
+	cs8409_vendor_coef_set(codec, CS8409_I2C_QWRITE, i2c_reg_data);
+	if (cs8409_i2c_wait_complete(codec) < 0)
+		goto error;
+
+	mutex_unlock(&spec->i2c_mux);
+	return 0;
+
+error:
+	mutex_unlock(&spec->i2c_mux);
+	codec_err(codec, "%s() Failed 0x%02x : 0x%04x\n", __func__, scodec->addr, addr);
+	return -EIO;
+}
+
+int cs8409_i2c_read_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
+			    unsigned int reg)
+{
+	struct cs8409_spec *spec = codec->spec;
+	unsigned int i2c_reg_data;
+	unsigned int read_data;
+
+	mutex_lock(&spec->i2c_mux);
+	cs8409_enable_i2c_clock(codec);
+	cs8409_set_i2c_dev_addr(codec, i2c_addr);
+
+	i2c_reg_data = (reg << 8) & 0x0ffff;
+	cs8409_vendor_coef_set(codec, CS8409_I2C_QREAD, i2c_reg_data);
+	if (cs8409_i2c_wait_complete(codec) < 0)
+		goto error;
+
+	read_data = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD);
+	mutex_unlock(&spec->i2c_mux);
+	return read_data & 0x0ff;
+
+error:
+	mutex_unlock(&spec->i2c_mux);
+	codec_err(codec, "%s() Failed 0x%02x : 0x%04x\n", __func__, i2c_addr, reg);
+	return -EIO;
+}
+
+int cs8409_i2c_write_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
+			     unsigned int reg, unsigned int value)
+{
+	struct cs8409_spec *spec = codec->spec;
+	unsigned int i2c_reg_data;
+
+	mutex_lock(&spec->i2c_mux);
+	cs8409_enable_i2c_clock(codec);
+	cs8409_set_i2c_dev_addr(codec, i2c_addr);
+
+	i2c_reg_data = ((reg << 8) & 0x0ff00) | (value & 0x0ff);
+	cs8409_vendor_coef_set(codec, CS8409_I2C_QWRITE, i2c_reg_data);
+	if (cs8409_i2c_wait_complete(codec) < 0)
+		goto error;
+
+	mutex_unlock(&spec->i2c_mux);
+	return 0;
+
+error:
+	mutex_unlock(&spec->i2c_mux);
+	codec_err(codec, "%s() Failed 0x%02x : 0x%04x\n", __func__, i2c_addr, reg);
 	return -EIO;
 }
 

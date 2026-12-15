@@ -324,20 +324,32 @@ void cs_8409_apple_unmute_hp(struct hda_codec *codec);
 
 /* Internal cross-file prototypes: cs8409-apple-i2c.c */
 unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, unsigned int power_state);
-unsigned int cs_8409_vendor_coef_get(struct hda_codec *codec, unsigned int idx);
-void cs_8409_vendor_coef_set(struct hda_codec *codec, unsigned int idx,
-                                      unsigned int coef);
-unsigned int cs_8409_vendor_i2cRead(struct hda_codec *codec, unsigned int i2c_address,
-                                            unsigned int i2c_reg, unsigned int paged);
-unsigned int cs_8409_vendor_i2cWrite(struct hda_codec *codec, unsigned int i2c_address,
-                                      unsigned int i2c_reg, unsigned int i2c_data, unsigned int paged);
-unsigned int cs_8409_vendor_i2cWriteMask(struct hda_codec *codec, unsigned int i2c_address,
-                                      unsigned int i2c_reg, unsigned int i2c_mask, unsigned int i2c_data, unsigned int paged);
-void snd_hda_coef_item(struct hda_codec *codec, u16 write_flag, hda_nid_t nid, u32 idx, u32 param, u32 retdata, int srcidx);
-int snd_hda_coef_item_check(struct hda_codec *codec, u16 write_flag, hda_nid_t nid, u32 idx, u32 param, u32 retdata, int srcidx);
-void snd_hda_coef_item_masked(struct hda_codec *codec, u16 write_flag, hda_nid_t nid, u32 idx, u32 param, u32 mask, u32 retdata, u32 srcval, int srcidx);
 unsigned int snd_hda_codec_read_check(struct hda_codec *codec, hda_nid_t nid, int flags, unsigned int verb, unsigned int parm, unsigned int check_val, int srcidx);
 void snd_hda_double_reset(struct hda_codec *codec);
+
+static inline int cs42l83_i2c_read(struct hda_codec *codec, unsigned int reg)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	return cs8409_i2c_read(spec->scodecs[CS8409_CODEC0], reg);
+}
+
+static inline int cs42l83_i2c_write(struct hda_codec *codec, unsigned int reg,
+				    unsigned int val)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	return cs8409_i2c_write(spec->scodecs[CS8409_CODEC0], reg, val);
+}
+
+static inline int cs42l83_i2c_update_bits(struct hda_codec *codec,
+					  unsigned int reg, unsigned int mask,
+					  unsigned int val)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	return cs8409_i2c_update_bits(spec->scodecs[CS8409_CODEC0], reg, mask, val);
+}
 void cs42l83_headset_button_detect_interrupts_off(struct hda_codec *codec);
 void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec);
 void cs42l83_complete_jack_detect(struct hda_codec *codec);

@@ -429,8 +429,8 @@ static void cs_8409_apple_apply_hp_vol(struct hda_codec *codec, int ch);
 
 void cs_8409_apple_mute_hp(struct hda_codec *codec)
 {
-        cs_8409_vendor_i2cWrite(codec, 0x90, 0x2301, 0x3f, 1);
-        cs_8409_vendor_i2cWrite(codec, 0x90, 0x2303, 0x3f, 1);
+        cs42l83_i2c_write(codec, 0x2301, 0x3f);
+        cs42l83_i2c_write(codec, 0x2303, 0x3f);
         cs42l83_headset_enable_off(codec);
         cs42l83_power_off_codec_output(codec);
 }
@@ -490,6 +490,9 @@ int cs8409_apple_resume(struct hda_codec *codec)
         locked = cs_8409_apple_lock(spec);
         snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_POWER_STATE, AC_PWRST_D0);
         snd_hda_regmap_sync(codec);
+        if (spec->num_scodecs > 0 && spec->scodecs[CS8409_CODEC0])
+                spec->scodecs[CS8409_CODEC0]->suspended = 0;
+        cs8409_i2c_reset_cache(codec);
 
         if (cs_8409_apple_lost_state(codec)) {
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
@@ -550,6 +553,8 @@ int cs8409_apple_suspend(struct hda_codec *codec)
                             AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0);
         if (spec->jack_present)
                 cs_8409_apple_mute_hp(codec);
+        if (spec->num_scodecs > 0 && spec->scodecs[CS8409_CODEC0])
+                spec->scodecs[CS8409_CODEC0]->suspended = 1;
         cancel_delayed_work_sync(&spec->i2c_clk_work);
         cs8409_disable_i2c_clock(codec);
         cs_8409_apple_unlock(spec, locked);
@@ -1197,11 +1202,11 @@ static void cs_8409_apple_apply_spk_vol(struct hda_codec *codec, int ch)
 	unsigned int val = spec->spk_mute[ch] ? 0x00 : spec->spk_vol[ch];
 
 	if (ch == 0) {
-		cs_8409_vendor_i2cWrite(codec, 0xd8, 0x0004, val, 0);
-		cs_8409_vendor_i2cWrite(codec, 0xda, 0x0004, val, 0);
+		cs8409_i2c_write_unpaged(codec, 0xd8, 0x0004, val);
+		cs8409_i2c_write_unpaged(codec, 0xda, 0x0004, val);
 	} else {
-		cs_8409_vendor_i2cWrite(codec, 0xdc, 0x0004, val, 0);
-		cs_8409_vendor_i2cWrite(codec, 0xde, 0x0004, val, 0);
+		cs8409_i2c_write_unpaged(codec, 0xdc, 0x0004, val);
+		cs8409_i2c_write_unpaged(codec, 0xde, 0x0004, val);
 	}
 }
 
@@ -1323,7 +1328,7 @@ static void cs_8409_apple_apply_hp_vol(struct hda_codec *codec, int ch)
 	unsigned int val = (spec->hp_mute[ch] || spec->hp_vol[ch] == 0) ?
 			   0x3f : (63 - spec->hp_vol[ch]);
 
-	cs_8409_vendor_i2cWrite(codec, 0x90, reg, val, 1);
+	cs42l83_i2c_write(codec, reg, val);
 }
 
 static int cs_8409_apple_hp_vol_info(struct snd_kcontrol *kcontrol,
@@ -1443,15 +1448,15 @@ static void cs_8409_apple_apply_mic_vol(struct hda_codec *codec)
 	unsigned int val = (spec->mic_mute || spec->mic_vol == 0) ?
 			   0x9f : ((unsigned int)(s8)((int)spec->mic_vol - 97) & 0xff);
 
-	cs_8409_vendor_i2cWrite(codec, 0x90, 0x1d03, val, 1);
+	cs42l83_i2c_write(codec, 0x1d03, val);
 }
 
 static void cs_8409_apple_apply_mic_boost(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 
-	cs_8409_vendor_i2cWriteMask(codec, 0x90, 0x1d01, 0x01,
-				    spec->mic_boost ? 0x01 : 0x00, 1);
+	cs42l83_i2c_update_bits(codec, 0x1d01, 0x01,
+				spec->mic_boost ? 0x01 : 0x00);
 }
 
 static int cs_8409_apple_mic_vol_info(struct snd_kcontrol *kcontrol,
@@ -1715,6 +1720,8 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	spec->scodecs[CS8409_CODEC0] = &cs8409_cs42l83_codec;
 	spec->num_scodecs = 1;
 	spec->scodecs[CS8409_CODEC0]->codec = codec;
+	spec->scodecs[CS8409_CODEC0]->suspended = 0;
+	cs8409_i2c_reset_cache(codec);
 
 
         if (explicit)

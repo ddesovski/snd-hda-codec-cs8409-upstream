@@ -553,6 +553,23 @@ void cs8409_enable_i2c_clock(struct hda_codec *codec);
 void cs8409_disable_i2c_clock(struct hda_codec *codec);
 void cs8409_disable_i2c_clock_worker(struct work_struct *work);
 void cs8409_fix_caps(struct hda_codec *codec, unsigned int nid);
+int cs8409_vendor_coef_get_locked(struct hda_codec *codec, unsigned int idx);
+void cs8409_vendor_coef_set_locked(struct hda_codec *codec, unsigned int idx,
+				   unsigned int coef);
+int cs8409_vendor_coef_update(struct hda_codec *codec, unsigned int idx,
+			      unsigned int mask, unsigned int val);
+void cs8409_i2c_reset_cache(struct hda_codec *codec);
+int cs8409_i2c_read(struct sub_codec *scodec, unsigned int addr);
+int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq, int count);
+int cs8409_i2c_write(struct sub_codec *scodec, unsigned int addr, unsigned int value);
+int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i2c_param *seq,
+			  int count);
+int cs8409_i2c_update_bits(struct sub_codec *scodec, unsigned int addr,
+			   unsigned int mask, unsigned int value);
+int cs8409_i2c_read_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
+			    unsigned int reg);
+int cs8409_i2c_write_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
+			     unsigned int reg, unsigned int value);
 
 /* Apple CS8409 + CS42L83 codec support exported by cs8409-apple.c */
 void cs8409_apple_sync_fw_state(struct hda_codec *codec);
