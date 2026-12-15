@@ -47,6 +47,7 @@ static void cs_8409_apple_unlock_and_report(struct hda_codec *codec, bool locked
 {
 	struct cs8409_spec *spec = codec->spec;
 	bool report_jack = false;
+	bool release_button = false;
 
 	if (!locked)
 		return;
@@ -54,11 +55,19 @@ static void cs_8409_apple_unlock_and_report(struct hda_codec *codec, bool locked
 		spec->jack_report_pending = false;
 		report_jack = true;
 	}
+	if (spec->button_release_pending) {
+		spec->button_release_pending = false;
+		release_button = true;
+	}
 	WRITE_ONCE(spec->apple_mutex_owner, NULL);
 	mutex_unlock(&spec->apple_mutex);
 
 	if (report_jack)
 		snd_hda_jack_report_sync(codec);
+	if (release_button) {
+		snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
+		snd_hda_jack_report_sync(codec);
+	}
 }
 
 // this is a copy from playback_pcm_prepare in hda_generic.c
@@ -495,6 +504,7 @@ int cs8409_apple_resume(struct hda_codec *codec)
         cs8409_i2c_reset_cache(codec);
 
         if (cs_8409_apple_lost_state(codec)) {
+                spec->button_release_pending = false;
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
                 cs_8409_set_headset_input_src(codec, false);
                 spec->headset_phase = 0;

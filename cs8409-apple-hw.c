@@ -3539,7 +3539,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                 cs_8409_plugin_complete_detect(codec, 1);
 
                 // use new function to wait for the interrupt
-                retval = cs_8409_wait_for_interrupt(codec, 1, 10);
+                retval = cs_8409_wait_for_interrupt(codec, 1, 50);
 
                 if (retval)
                         cs_8409_external_device_unsolicited_response(codec, 1, 1);
@@ -3553,7 +3553,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of headset detect - ready for button detect\n");
 
                         // use new function to wait for the interrupt
-                        retval = cs_8409_wait_for_interrupt(codec, 4, 20);
+                        retval = cs_8409_wait_for_interrupt(codec, 4, 50);
 
                         if (retval)
                                 cs_8409_external_device_unsolicited_response(codec, 1, 1);
@@ -5768,8 +5768,15 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
         if (btn_state) {
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
                 cs_8409_cs42l83_jack_report_sync(codec);
-        }
-        if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
+                if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
+                        if (READ_ONCE(spec->apple_mutex_owner) == current) {
+                                spec->button_release_pending = true;
+                        } else {
+                                snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
+                                snd_hda_jack_report_sync(codec);
+                        }
+                }
+        } else if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
                 cs_8409_cs42l83_jack_report_sync(codec);
         }
@@ -5881,6 +5888,7 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                 // silly me - we must update this here so jack_detect_update in jack_report_sync will determine the headset has been unplugged
                 spec->jack_present = 0;
                 spec->have_buttons = 0;
+                spec->button_release_pending = false;
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
 
                 // try setting ALL jacks dirty - likely not needed

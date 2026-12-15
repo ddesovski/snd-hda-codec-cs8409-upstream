@@ -206,6 +206,7 @@ void cs42l83_power_hs_bias_on(struct hda_codec *codec)
         cs42l83_i2c_write(codec, 0x1120, 0x0008); // snd_hda
 
         cs42l83_i2c_write(codec, 0x1b74, 0x0007); // snd_hda
+        msleep(20);
 
         cs42l83_i2c_read(codec, 0x1120); // snd_hda
         cs42l83_i2c_write(codec, 0x1120, 0x0000); // snd_hda
@@ -305,6 +306,9 @@ void cs42l83_headset_detect_on(struct hda_codec *codec)
         //                   changed from 0x00 (default) to 0xc2
         //                   0xc0 headset detection automatic, 0x2 HSDET_AUTO_TIME 50 microsecs
 
+
+        /* Allow HSBIAS to finish settling before starting auto headset detect */
+        usleep_range(20000, 25000);
 
         cs42l83_i2c_read(codec, 0x111f); // snd_hda
         cs42l83_i2c_write(codec, 0x111f, 0x0072); // snd_hda

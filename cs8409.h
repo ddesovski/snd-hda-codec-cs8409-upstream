@@ -517,6 +517,7 @@ struct cs8409_spec {
 	struct mutex apple_mutex;
 	struct task_struct *apple_mutex_owner;
 	bool jack_report_pending;
+	bool button_release_pending;
 
 	/* verb exec op override */
 	int (*exec_verb)(struct hdac_device *dev, unsigned int cmd, unsigned int flags,
