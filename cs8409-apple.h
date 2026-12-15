@@ -324,7 +324,6 @@ void cs_8409_apple_unmute_hp(struct hda_codec *codec);
 
 /* Internal cross-file prototypes: cs8409-apple-i2c.c */
 unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, unsigned int power_state);
-unsigned int snd_hda_codec_read_check(struct hda_codec *codec, hda_nid_t nid, int flags, unsigned int verb, unsigned int parm, unsigned int check_val, int srcidx);
 void snd_hda_double_reset(struct hda_codec *codec);
 
 static inline int cs42l83_i2c_read(struct hda_codec *codec, unsigned int reg)

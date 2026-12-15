@@ -51,21 +51,6 @@ unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, un
         return hda_set_node_power_state_dbg(codec, nid, power_state, 0);
 }
 
-unsigned int snd_hda_codec_read_check(struct hda_codec *codec, hda_nid_t nid, int flags, unsigned int verb, unsigned int parm, unsigned int check_val, int srcidx)
-{
-	unsigned int retval;
-	retval = snd_hda_codec_read(codec, nid, flags, verb, parm);
-
-	if (retval == -1)
-		return retval;
-
-	if (srcidx > 0)
-		if (retval != check_val)
-			codec_dbg(codec, "command BAD read check return value at %d: 0x%08x 0x%08x (0x%02x, 0x%03x 0x%04x)\n",srcidx,retval,check_val,nid,verb,parm);
-
-	return retval;
-}
-
 void snd_hda_double_reset(struct hda_codec *codec)
 {
 	codec_dbg(codec, "snd_hda_double_reset\n");
@@ -1378,15 +1363,9 @@ void cs42l83_mike_disable(struct hda_codec *codec)
 
 void cs42l83_headset_mike_pin_enable(struct hda_codec *codec)
 {
-        int retval = 0;
-
 	codec_dbg(codec, "cs42l83_headset_mike_pin_enable\n");
 
         // why twice??
-
-        retval = snd_hda_codec_read_check(codec, 0x3c, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000, 0x00000020, 14146); // 0x03cf0700
-
-        retval = snd_hda_codec_read_check(codec, 0x3c, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000, 0x00000020, 14147); // 0x03cf0700
 
         snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x03c70720
 
