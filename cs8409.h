@@ -360,6 +360,8 @@ struct sub_codec {
 	s8 vol[CS42L42_VOLUMES];
 };
 
+struct cs8409_apple_model;
+
 struct cs8409_spec {
 	struct hda_gen_spec gen;
 	struct hda_codec *codec;
@@ -518,6 +520,7 @@ struct cs8409_spec {
 	struct task_struct *apple_mutex_owner;
 	bool jack_report_pending;
 	bool button_release_pending;
+	const struct cs8409_apple_model *apple_model;
 
 	/* verb exec op override */
 	int (*exec_verb)(struct hdac_device *dev, unsigned int cmd, unsigned int flags,

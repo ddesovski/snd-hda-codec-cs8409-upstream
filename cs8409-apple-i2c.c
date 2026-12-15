@@ -91,12 +91,12 @@ void cs42l83_headset_button_detect_interrupts_off(struct hda_codec *codec)
         //                   changed from 0xff (default) to 0xff (all masked)
 
 
-        cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
 
 }
 
@@ -111,8 +111,8 @@ void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec)
         //                   changed from 0x2 (default) to 0x06
 
 
-        cs42l83_i2c_read(codec, 0x1f06); // snd_hda
-        cs42l83_i2c_write(codec, 0x1f06, 0x0006); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DAC_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DAC_CTL2, 0x0006); // snd_hda
 
 }
 
@@ -138,11 +138,11 @@ void cs42l83_complete_jack_detect(struct hda_codec *codec)
         //                   changed from 0x3 (default) to 0x1 (Output HiZ, powered Down)
 
 
-        cs42l83_i2c_read(codec, 0x1b75); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b75, 0x00b5); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x00b5); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x0001); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0001); // snd_hda
 
 }
 
@@ -185,16 +185,16 @@ void cs42l83_power_hs_bias_on(struct hda_codec *codec)
         //                   changed from 0x8  to 0x0 (default)
 
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0008); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0008); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x0007); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0007); // snd_hda
         msleep(20);
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0000); // snd_hda
 
 }
 
@@ -211,8 +211,8 @@ void cs42l83_enable_hs_auto_int_on(struct hda_codec *codec)
         //                   this is enabling auto headset detection (well HSDET_AUTO_DONE)
 
 
-        cs42l83_i2c_read(codec, 0x131b); // snd_hda
-        cs42l83_i2c_write(codec, 0x131b, 0x0001); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0001); // snd_hda
 
 }
 
@@ -235,13 +235,13 @@ void cs42l83_unplug_interrupt_setup(struct hda_codec *codec)
         //                   this masks TIP_SENSE_PLUG and unmasks TIP_SENSE_UNPLUG
 
 
-        cs42l83_i2c_read(codec, 0x1b7b); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS); // snd_hda
 
-        retval = cs42l83_i2c_read(codec, 0x1b79); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK); // snd_hda
 
         newval = (retval & 0x9f) | 0x40;
 
-        cs42l83_i2c_write(codec, 0x1b79, 0x00c0); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT1_MASK, 0x00c0); // snd_hda
 
 }
 
@@ -256,7 +256,7 @@ void cs42l83_set_hpout_pulldown_off(struct hda_codec *codec)
         //                   changed from 0x6 to 0x86 (no HPOUT_PULL_DOWN)
 
 
-        cs42l83_i2c_update_bits(codec, 0x1f06, 0xf0, 0x80); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_DAC_CTL2, 0xf0, 0x80); // snd_hda
 
 }
 
@@ -295,13 +295,13 @@ void cs42l83_headset_detect_on(struct hda_codec *codec)
         /* Allow HSBIAS to finish settling before starting auto headset detect */
         usleep_range(20000, 25000);
 
-        cs42l83_i2c_read(codec, 0x111f); // snd_hda
-        cs42l83_i2c_write(codec, 0x111f, 0x0072); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL1, 0x0072); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x00c2); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x00c2); // snd_hda
 
 }
 
@@ -320,11 +320,11 @@ void cs42l83_headset_detect_off(struct hda_codec *codec)
         //                   0x80 headset detection disabled, 0x2 HSDET_AUTO_TIME 50 microsecs
 
 
-        cs42l83_i2c_read(codec, 0x111f); // snd_hda
-        cs42l83_i2c_write(codec, 0x111f, 0x0072); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL1, 0x0072); // snd_hda
 
-        retval = cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0082); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082); // snd_hda
 
 }
 
@@ -345,11 +345,11 @@ void cs42l83_enable_hs_auto_int_off(struct hda_codec *codec)
         //                   this is disabling auto headset detection (well HSDET_AUTO_DONE)
 
 
-        retval = cs42l83_i2c_read(codec, 0x131b); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
 
         newval = (retval & 0xfd) | 0x02;
 
-        cs42l83_i2c_write(codec, 0x131b, 0x0003); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0003); // snd_hda
 
 }
 
@@ -371,7 +371,7 @@ int cs42l83_headset_type(struct hda_codec *codec)
         // type 4 Optical!!
 
 
-        retval_type = cs42l83_i2c_read(codec, 0x1124); // snd_hda
+        retval_type = cs42l83_i2c_read(codec, CS42L42_HS_DET_STATUS); // snd_hda
 
         return retval_type;
 }
@@ -387,8 +387,8 @@ void cs42l83_set_hpout_pulldown_on(struct hda_codec *codec)
         //                   changed from 0x86 to 0x06 (HPOUT_PULL_DOWN on)
 
 
-        cs42l83_i2c_read(codec, 0x1f06); // snd_hda
-        cs42l83_i2c_write(codec, 0x1f06, 0x0006); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DAC_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DAC_CTL2, 0x0006); // snd_hda
 
 }
 
@@ -404,7 +404,7 @@ void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec)
         //                   changed from 0x06 to 0x02 (default)
 
 
-        cs42l83_i2c_update_bits(codec, 0x1f06, 0x04, 0x00); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_DAC_CTL2, 0x04, 0x00); // snd_hda
 }
 
 void cs42l83_headset_mike_detect_off(struct hda_codec *codec)
@@ -420,12 +420,12 @@ void cs42l83_headset_mike_detect_off(struct hda_codec *codec)
         //                   changed from 0x7 to 0x7 (Output 2.7V, mic detect powered Down) - headset interface functional
 
 
-        retval = cs42l83_i2c_read(codec, 0x1b74); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
 
         // this sets the detect mode to 0b00 (default, inactive)
         newval = (retval & 0xe7);
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x0007); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0007); // snd_hda
 
 }
 
@@ -452,18 +452,18 @@ void cs42l83_power_hs_bias_off(struct hda_codec *codec)
         //                   changed from 0x8a to 0x82 ((automatic disabled, auto time 50 microsecs)
 
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x008a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x008a); // snd_hda
 
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x0003); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003); // snd_hda
 
         msleep(0x28);
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0082); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082); // snd_hda
 
         msleep(0x14);
 }
@@ -484,11 +484,11 @@ void cs42l83_enable_hsbias_auto_clamp_on(struct hda_codec *codec)
 
 
         // explicit coding
-        cs42l83_i2c_read(codec, 0x1b70); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b70, 0x0003); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0003); // snd_hda
 
         // bit coding
-        //updval = cs42l83_i2c_read(codec, 0x1b70); // snd_hda
+        //updval = cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
         //updval &= 0x3f;
 
 }
@@ -511,10 +511,10 @@ void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec)
         //                   set to 0x46 (Tip Sense Enable (0x40) HS Sense Bias trip 93 microamps (0x03 -> 0x06) )
 
 
-        cs42l83_i2c_read(codec, 0x1b70); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b70, 0x0003); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0003); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b70, 0x0046); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046); // snd_hda
 
 }
 
@@ -543,24 +543,24 @@ void cs42l83_setup_button_detect(struct hda_codec *codec)
         //                   changed from 0x1b to 0x9b (0x80 undocumented)
 
 
-        cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00e7); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00e7); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b76); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b76, 0x003f); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL2, 0x003f); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x0003); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b78); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_STATUS2); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x001b); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001b); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x009b); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x009b); // snd_hda
 
 }
 
@@ -584,15 +584,15 @@ void cs42l83_power_hs_bias_button_on(struct hda_codec *codec)
         //                   changed from 0x8a to 0x82 ((automatic disabled, auto time 50 microsecs)
 
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x008a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x008a); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x009f); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x009f); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0082); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082); // snd_hda
 
 }
 
@@ -611,10 +611,10 @@ void cs42l83_enable_hsbias_auto_clamp_off1(struct hda_codec *codec)
         //                   then set to 0x46 (Tip Sense Enable (0x40) HS Sense Bias trip 93 microamps (0x06 -> 0x06) )
 
 
-        cs42l83_i2c_read(codec, 0x1b70); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b70, 0x0006); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0006); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b70, 0x0046); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046); // snd_hda
 
 }
 
@@ -645,7 +645,7 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
         //                   changed from 0x9f to 0x1f
 
 
-        ret_mask = cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
+        ret_mask = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
 
         if (ret_mask < 0 || (~ret_mask & 0x18) != 0x18)
         {
@@ -657,19 +657,19 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
         // the cs42l42 documentation mentions shadow registers which says reading this register
         // loads the shadow register contents to register 0x1b7c - but dont see such a 2nd read here??
         // maybe we are just clearing any bad initial state??
-        ret_ignore = cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
+        ret_ignore = cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
 
         // this is headphone sense - not clear what we do if dont sense headphones
-        ret_sense = cs42l83_i2c_read(codec, 0x1b77); // snd_hda
+        ret_sense = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1); // snd_hda
 
-        ret_state1 = cs42l83_i2c_read(codec, 0x1b78); // snd_hda
-        ret_state2 = cs42l83_i2c_read(codec, 0x1b78); // snd_hda
+        ret_state1 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2); // snd_hda
+        ret_state2 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x001f); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f); // snd_hda
 
         if (ret_sense < 0 || ret_state1 < 0 || ret_state2 < 0)
                 return 0;
@@ -704,18 +704,18 @@ int cs42l83_mike_connected(struct hda_codec *codec)
         //                   set to 0x1f
 
 
-        cs42l83_i2c_read(codec, 0x1b74); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b74, 0x001e); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001e); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1b75); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b75, 0x00b5); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x00b5); // snd_hda
 
         // this is returning a different value - now get 0x42
         // assuming 0x40 indicates we have buttons
         // and 0x02 seems to be indication we have a mike (from code analysis)
-        ret_connect = cs42l83_i2c_read(codec, 0x1b78); // snd_hda
+        ret_connect = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x001f); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f); // snd_hda
 
         if (ret_connect < 0)
                 return 0;
@@ -726,6 +726,21 @@ int cs42l83_mike_connected(struct hda_codec *codec)
         return ret_connect;
 }
 
+
+static const struct cs8409_i2c_param cs42l83_mclk_pll_seq[] = {
+        { CS42L42_MCLK_CTL, 0x0002 },
+        { CS42L42_PLL_DIV_CFG1, 0x0002 },
+        { CS42L42_PLL_DIV_FRAC0, 0x00ff },
+        { CS42L42_PLL_DIV_FRAC1, 0x009c },
+        { CS42L42_PLL_DIV_FRAC2, 0x0070 },
+        { CS42L42_PLL_DIV_INT, 0x002e },
+        { CS42L42_PLL_CTL4, 0x0003 },
+        { CS42L42_PLL_CAL_RATIO, 0x005d },
+        { CS42L42_PLL_CTL3, 0x0010 },
+        { CS42L42_PLL_CTL1, 0x0001 },
+        { CS42L42_FSYNC_P_LOWER, 0x00ff },
+        { CS42L42_FSYNC_P_UPPER, 0x0000 },
+};
 
 void cs42l83_configure_int_mclk(struct hda_codec *codec)
 {
@@ -750,26 +765,15 @@ void cs42l83_configure_int_mclk(struct hda_codec *codec)
         //                   set to 0x00
 
 
-        cs42l83_i2c_read(codec, 0x1007); // snd_hda
-        cs42l83_i2c_write(codec, 0x1007, 0x0010); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SRC_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SRC_CTL, 0x0010); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1009, 0x0002); // snd_hda
-        cs42l83_i2c_write(codec, 0x120c, 0x0002); // snd_hda
-        cs42l83_i2c_write(codec, 0x1502, 0x00ff); // snd_hda
-        cs42l83_i2c_write(codec, 0x1503, 0x009c); // snd_hda
-        cs42l83_i2c_write(codec, 0x1504, 0x0070); // snd_hda
-        cs42l83_i2c_write(codec, 0x1505, 0x002e); // snd_hda
-        cs42l83_i2c_write(codec, 0x151b, 0x0003); // snd_hda
-        cs42l83_i2c_write(codec, 0x150a, 0x005d); // snd_hda
-        cs42l83_i2c_write(codec, 0x1508, 0x0010); // snd_hda
-        cs42l83_i2c_write(codec, 0x1501, 0x0001); // snd_hda
-        cs42l83_i2c_write(codec, 0x1205, 0x00ff); // snd_hda
-        cs42l83_i2c_write(codec, 0x1206, 0x0000); // snd_hda
+        cs42l83_i2c_bulk_write(codec, cs42l83_mclk_pll_seq, ARRAY_SIZE(cs42l83_mclk_pll_seq));
 
-        cs42l83_i2c_read(codec, 0x1201); // snd_hda
-        cs42l83_i2c_write(codec, 0x1201, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MCLK_SRC_SEL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MCLK_SRC_SEL, 0x0000); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1208, 0x0000); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_FRM_CFG, 0x0000); // snd_hda
 
 }
 
@@ -795,11 +799,11 @@ void cs42l83_power_onoff(struct hda_codec *codec, bool onflag)
                 //                   set to 0x01 - SCLK is present and the internal MCLK is sourced from the SCLK pin
 
 
-                cs42l83_i2c_read(codec, 0x1207); // snd_hda
-                cs42l83_i2c_write(codec, 0x1207, 0x0020); // snd_hda
+                cs42l83_i2c_read(codec, CS42L42_ASP_CLK_CFG); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_ASP_CLK_CFG, 0x0020); // snd_hda
 
-                cs42l83_i2c_write(codec, 0x1501, 0x0001); // snd_hda
-                cs42l83_i2c_write(codec, 0x1107, 0x0001); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_PLL_CTL1, 0x0001); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_OSC_SWITCH, 0x0001); // snd_hda
         }
         else
         {
@@ -809,8 +813,8 @@ void cs42l83_power_onoff(struct hda_codec *codec, bool onflag)
                 //                   set to 0x00 (powered off)
 
 
-                cs42l83_i2c_write(codec, 0x1107, 0x0000); // snd_hda
-                cs42l83_i2c_write(codec, 0x1501, 0x0000); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_OSC_SWITCH, 0x0000); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_PLL_CTL1, 0x0000); // snd_hda
         }
 }
 
@@ -835,20 +839,20 @@ void cs42l83_configure_serial_port(struct hda_codec *codec)
         //                   changed from 0x00 to 0x02 (ASP_STP from high to low, ASP frame start 1.0 delay)
 
 
-        cs42l83_i2c_read(codec, 0x2505); // snd_hda
-        cs42l83_i2c_write(codec, 0x2505, 0x0005); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_TX_ISOC_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_TX_ISOC_CTL, 0x0005); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x2502); // snd_hda
-        cs42l83_i2c_write(codec, 0x2502, 0x0005); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_RX_ISOC_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_RX_ISOC_CTL, 0x0005); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x2503); // snd_hda
-        cs42l83_i2c_write(codec, 0x2503, 0x008a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_RX_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_RX_FS, 0x008a); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x2506); // snd_hda
-        cs42l83_i2c_write(codec, 0x2506, 0x00ca); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_TX_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_TX_FS, 0x00ca); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1208); // snd_hda
-        cs42l83_i2c_write(codec, 0x1208, 0x0002); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_ASP_FRM_CFG); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_FRM_CFG, 0x0002); // snd_hda
 
 }
 
@@ -876,19 +880,19 @@ void cs42l83_output_set_input_sample_rate(struct hda_codec *codec)
         //                   changed from 0x00 to 0x01 (0x01 Enable IASRC 96K and lower rates)
 
 
-        cs42l83_i2c_read(codec, 0x2601); // snd_hda
-        cs42l83_i2c_write(codec, 0x2601, 0x004a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SRC_SDIN_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SRC_SDIN_FS, 0x004a); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x2503); // snd_hda
-        cs42l83_i2c_write(codec, 0x2503, 0x008a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_RX_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_RX_FS, 0x008a); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x120a); // snd_hda
-        cs42l83_i2c_write(codec, 0x120a, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_IN_ASRC_CLK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_IN_ASRC_CLK, 0x0000); // snd_hda
 
 	// correctly implement this to mask in the right bit as per docs
-        ret_fs_rate = cs42l83_i2c_read(codec, 0x1209); // snd_hda
+        ret_fs_rate = cs42l83_i2c_read(codec, CS42L42_FS_RATE_EN); // snd_hda
         ret_fs_rate |= 0x1;
-        cs42l83_i2c_write(codec, 0x1209, ret_fs_rate); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_FS_RATE_EN, ret_fs_rate); // snd_hda
 
 }
 
@@ -923,10 +927,10 @@ void cs42l83_setup_audio_output(struct hda_codec *codec)
         //                   changed from 0x70 (default) to 0x00 (disabled)
 
 
-        cs42l83_i2c_write(codec, 0x1f06, 0x0002); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DAC_CTL2, 0x0002); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x2001); // snd_hda
-        cs42l83_i2c_write(codec, 0x2001, 0x000d); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HP_CTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HP_CTL, 0x000d); // snd_hda
 
         {
                 struct cs8409_spec *spec = codec->spec;
@@ -935,16 +939,16 @@ void cs42l83_setup_audio_output(struct hda_codec *codec)
                 unsigned int vol_r = (spec->hp_mute[1] || spec->hp_vol[1] == 0) ?
                                      0x3f : (63 - spec->hp_vol[1]);
 
-                cs42l83_i2c_write(codec, 0x2a04, 0x0000); // snd_hda
-                cs42l83_i2c_write(codec, 0x2a07, 0x0020); // snd_hda
-                cs42l83_i2c_write(codec, 0x2301, vol_l); // snd_hda
-                cs42l83_i2c_write(codec, 0x2303, vol_r); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_BIT_LSB, 0x0000); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_BIT_LSB, 0x0020); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_MIXER_CHA_VOL, vol_l); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_MIXER_CHB_VOL, vol_r); // snd_hda
         }
-        cs42l83_i2c_write(codec, 0x2a02, 0x0002); // snd_hda
-        cs42l83_i2c_write(codec, 0x2a05, 0x0002); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_AP_RES, 0x0002); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_AP_RES, 0x0002); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x100b); // snd_hda
-        cs42l83_i2c_write(codec, 0x100b, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SLOW_START_ENABLE); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SLOW_START_ENABLE, 0x0000); // snd_hda
 
 }
 
@@ -964,7 +968,7 @@ void cs42l83_buffers_onoff(struct hda_codec *codec, bool onflag)
                 //                   set to 0x0c (populate channel buffers for 1 and 2)
 
 
-                cs42l83_i2c_write(codec, 0x2a01, 0x000c); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x000c); // snd_hda
         }
         else
         {
@@ -972,10 +976,17 @@ void cs42l83_buffers_onoff(struct hda_codec *codec, bool onflag)
                 //                   set to 0x00 (channel buffers not populated)
 
 
-                cs42l83_i2c_write(codec, 0x2a01, 0x0000); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x0000); // snd_hda
         }
 }
 
+
+static const struct cs8409_i2c_param cs42l83_hp_enable_seq[] = {
+        { CS42L83_TEST_KEY, 0x0099 },
+        { CS42L83_HS_CTL_UNDOC, 0x0030 },
+        { CS42L83_CLASSH_CTL, 0x0000 },
+        { CS42L83_TEST_KEY, 0x0000 },
+};
 
 void cs42l83_headset_enable_on(struct hda_codec *codec)
 {
@@ -991,13 +1002,10 @@ void cs42l83_headset_enable_on(struct hda_codec *codec)
         // AppleHDATDM_CS42L83::enableHeadphones
 
 
-        cs42l83_i2c_write(codec, 0x107e, 0x0099); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b08, 0x0030); // snd_hda
-        cs42l83_i2c_write(codec, 0x2102, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x107e, 0x0000); // snd_hda
+        cs42l83_i2c_bulk_write(codec, cs42l83_hp_enable_seq, ARRAY_SIZE(cs42l83_hp_enable_seq));
 
 
-        cs42l83_i2c_update_bits(codec, 0x2001, 0x0c, 0x00); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x00); // snd_hda
 
 }
 
@@ -1027,15 +1035,15 @@ void cs42l83_plugin_interrupt_setup(struct hda_codec *codec)
         codec_dbg(codec, "command cs42l83_plugin_interrupt_setup start\n");
 
 
-        cs42l83_i2c_read(codec, 0x1b7b); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS); // snd_hda
 
-        retval = cs42l83_i2c_read(codec, 0x1b79); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK); // snd_hda
 
         newval = (retval & 0x9f) | 0x20;
 
         codec_dbg(codec, "cs42l83_plugin_interrupt_setup 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b79,newval,0x00a0,retval,0x00c0);
 
-        cs42l83_i2c_write(codec, 0x1b79, 0x00a0); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT1_MASK, 0x00a0); // snd_hda
 
         codec_dbg(codec, "command cs42l83_plugin_interrupt_setup end\n");
 }
@@ -1057,24 +1065,24 @@ void cs42l83_headset_detect2_off(struct hda_codec *codec)
         //                   changed from 0x3 (default) to 0x3
 
 
-        cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
 
-        retval = cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
 
         newval = (retval | 0x38);
 
         codec_dbg(codec, "cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b7a,newval,0x00ff,retval,0x00ff);
 
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
 
 
-        retval = cs42l83_i2c_read(codec, 0x1b74); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL); // snd_hda
 
         newval = (retval & 0xe7);
 
         codec_dbg(codec, "cs42l83_headset_detect2_off 0x%04x 0x%04x: 0x%04x (0x%04x 0x%04x 0x%04x)\n",0x90,0x1b7c,newval,0x00a0,retval,0x00c0);
 
-        cs42l83_i2c_write(codec, 0x1b74, 0x0003); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003); // snd_hda
 
 }
 
@@ -1093,10 +1101,10 @@ void cs42l83_enable_hsbias_auto_clamp_off3(struct hda_codec *codec)
         //                   then set to 0x46 (Tip Sense Enable (0x40) HS Sense Bias trip 93 microamps (0x06 ->0x06) )
 
 
-        cs42l83_i2c_read(codec, 0x1b70); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b70, 0x0006); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0006); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b70, 0x0046); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046); // snd_hda
 
 }
 
@@ -1117,10 +1125,10 @@ void cs42l83_disable_button_interrupts(struct hda_codec *codec)
         //                   set to 0xff
 
 
-        cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
-        cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00ff); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff); // snd_hda
 
 }
 
@@ -1139,11 +1147,11 @@ void cs42l83_unplug_headset_detect_off(struct hda_codec *codec)
         //                   0x80 headset detection automatic, disabled, 0x2 HSDET_AUTO_TIME 50 microsecs
 
 
-        cs42l83_i2c_read(codec, 0x111f); // snd_hda
-        cs42l83_i2c_write(codec, 0x111f, 0x0072); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL1, 0x0072); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0082); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082); // snd_hda
 
 }
 
@@ -1166,13 +1174,20 @@ void cs42l83_headset_switch_control(struct hda_codec *codec)
         //                   set to 0xa6
 
 
-        cs42l83_i2c_read(codec, 0x1120); // snd_hda
-        cs42l83_i2c_write(codec, 0x1120, 0x0042); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0042); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1121, 0x00a6); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HS_SWITCH_CTL, 0x00a6); // snd_hda
 
 }
 
+
+static const struct cs8409_i2c_param cs42l83_hp_disable_seq[] = {
+        { CS42L83_TEST_KEY, 0x0099 },
+        { CS42L83_HS_CTL_UNDOC, 0x0010 },
+        { CS42L83_CLASSH_CTL, 0x0020 },
+        { CS42L83_TEST_KEY, 0x0000 },
+};
 
 void cs42l83_headset_enable_off(struct hda_codec *codec)
 {
@@ -1197,12 +1212,9 @@ void cs42l83_headset_enable_off(struct hda_codec *codec)
         codec_dbg(codec, "cs42l83_headset_enable_off start\n");
 
 
-        cs42l83_i2c_update_bits(codec, 0x2001, 0x0c, 0x0c); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x0c); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x107e, 0x0099); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b08, 0x0010); // snd_hda
-        cs42l83_i2c_write(codec, 0x2102, 0x0020); // snd_hda
-        cs42l83_i2c_write(codec, 0x107e, 0x0000); // snd_hda
+        cs42l83_i2c_bulk_write(codec, cs42l83_hp_disable_seq, ARRAY_SIZE(cs42l83_hp_disable_seq));
 
         codec_dbg(codec, "cs42l83_headset_enable_off end\n");
 
@@ -1225,10 +1237,10 @@ void cs42l83_power_off_codec_output(struct hda_codec *codec)
         //                   changed from 0x9e (0x40 ASP Input, 0x20 Mixer, 0x1 codec powered) to 0xfe (default - 0x1 codec powered))
 
 
-        cs42l83_i2c_update_bits(codec, 0x1101, 0x08, 0x08); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x08, 0x08); // snd_hda
 
 
-        cs42l83_i2c_update_bits(codec, 0x1101, 0x60, 0x60); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x60, 0x60); // snd_hda
 }
 
 void cs42l83_power_off_codec_input(struct hda_codec *codec)
@@ -1251,10 +1263,10 @@ void cs42l83_power_off_codec_input(struct hda_codec *codec)
         //                                0x96 (0x40 ASP Input, 0x20 Mixer, 0x08 HPOut, 0x1 codec powered)
 
 
-        cs42l83_i2c_update_bits(codec, 0x1101, 0x04, 0x04); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x04, 0x04); // snd_hda
 
 
-        cs42l83_i2c_update_bits(codec, 0x1101, 0x80, 0x80); // snd_hda
+        cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x80, 0x80); // snd_hda
 }
 
 
@@ -1286,17 +1298,17 @@ void cs42l83_input_set_output_sample_rate(struct hda_codec *codec)
         //                   changed from 0x00 to 0x03 (0x01 Enable IASRC 96K and lower rates, 0x02 Enable OASRC96K and lower rates)
 
 
-        cs42l83_i2c_read(codec, 0x2609); // snd_hda
-        cs42l83_i2c_write(codec, 0x2609, 0x004a); // snd_hda
-        cs42l83_i2c_read(codec, 0x2506); // snd_hda
-        cs42l83_i2c_write(codec, 0x2506, 0x00ca); // snd_hda
-        cs42l83_i2c_read(codec, 0x120b); // snd_hda
-        cs42l83_i2c_write(codec, 0x120b, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SRC_SDOUT_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SRC_SDOUT_FS, 0x004a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SP_TX_FS); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SP_TX_FS, 0x00ca); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_OUT_ASRC_CLK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_OUT_ASRC_CLK, 0x0000); // snd_hda
 
 	// correctly implement this to mask in the right bit as per docs
-        ret_fs_rate = cs42l83_i2c_read(codec, 0x1209); // snd_hda
+        ret_fs_rate = cs42l83_i2c_read(codec, CS42L42_FS_RATE_EN); // snd_hda
         ret_fs_rate |= 0x2;
-        cs42l83_i2c_write(codec, 0x1209, ret_fs_rate); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_FS_RATE_EN, ret_fs_rate); // snd_hda
 
 }
 
@@ -1314,10 +1326,10 @@ void cs42l83_mike_setup_audio_input(struct hda_codec *codec)
         // register 0x290b - ASP Transmit Channel 2 Bit Start LSB
 
 
-        cs42l83_i2c_read(codec, 0x2903); // snd_hda
-        cs42l83_i2c_write(codec, 0x2903, 0x000a); // snd_hda
-        cs42l83_i2c_write(codec, 0x2905, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x290b, 0x0020); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_ASP_TX_CH_AP_RES); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH_AP_RES, 0x000a); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH1_BIT_LSB, 0x0000); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH2_BIT_LSB, 0x0020); // snd_hda
 
 }
 
@@ -1334,8 +1346,8 @@ void cs42l83_mike_enable(struct hda_codec *codec)
         //                   set to 0x01 (Enabled)
 
 
-        cs42l83_i2c_write(codec, 0x2902, 0x0003); // snd_hda
-        cs42l83_i2c_write(codec, 0x2901, 0x0001); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH_EN, 0x0003); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_SZ_EN, 0x0001); // snd_hda
 
 }
 
@@ -1353,8 +1365,8 @@ void cs42l83_mike_disable(struct hda_codec *codec)
         //                   set to 0x00 (disabled)
 
 
-        cs42l83_i2c_write(codec, 0x2901, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x2902, 0x0000); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_SZ_EN, 0x0000); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH_EN, 0x0000); // snd_hda
 
 }
 
@@ -1389,9 +1401,9 @@ void cs42l83_configure_headset_button_interrupts(struct hda_codec *codec)
         //                   changed from 0xff to 0xdc (0x23 unmasked, 0x18 masked - undocumented - maybe mike buttons - rest unmasked)
 
 
-        cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
-        cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b7a, 0x00dc); // snd_hda
+        cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00dc); // snd_hda
 
 }
 
@@ -1410,10 +1422,10 @@ void cs42l83_enable_hsbias_auto_clamp_off2(struct hda_codec *codec)
         //                   then set to 0x46 (Tip Sense Enable (0x40) HS Sense Bias trip 93 microamps (0x06 ->0x06) )
 
 
-        cs42l83_i2c_read(codec, 0x1b70); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b70, 0x0006); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0006); // snd_hda
 
-        cs42l83_i2c_write(codec, 0x1b70, 0x0046); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046); // snd_hda
 
 }
 
@@ -1427,7 +1439,7 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec)
         //                   changed from 0x46 to 0xc6
         //                   set to 0xc6 (HS Bias Sense Enable (0x80) Tip Sense Enable (0x40) HS Sense Bias trip 93 microamps (0x06 ->0x06) )
 
-        cs42l83_i2c_update_bits(codec, 0x1b70, 0x80, 0x80);
+        cs42l83_i2c_update_bits(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x80, 0x80);
 }
 
 
@@ -1446,10 +1458,10 @@ void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute)
 		unsigned int val = (spec->mic_mute || spec->mic_vol == 0) ?
 				   0x9f : ((unsigned int)(s8)((int)spec->mic_vol - 97) & 0xff);
 
-		cs42l83_i2c_update_bits(codec, 0x1d01, 0x01, spec->mic_boost ? 0x01 : 0x00);
-		cs42l83_i2c_write(codec, 0x1d03, val); // snd_hda
+		cs42l83_i2c_update_bits(codec, CS42L42_ADC_CTL, 0x01, spec->mic_boost ? 0x01 : 0x00);
+		cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, val); // snd_hda
 	} else {
-		cs42l83_i2c_write(codec, 0x1d03, 0x0080); // snd_hda
+		cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, 0x0080); // snd_hda
 	}
 }
 

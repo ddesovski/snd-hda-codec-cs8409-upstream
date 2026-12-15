@@ -436,10 +436,83 @@ static bool cs_8409_apple_lost_state(struct hda_codec *codec)
 
 static void cs_8409_apple_apply_hp_vol(struct hda_codec *codec, int ch);
 
+static const struct cs8409_apple_model cs8409_apple_imac_model = {
+	.amp_type = CS8409_APPLE_AMP_TAS5764,
+	.amp_addrs = { 0xd8, 0xda, 0xdc, 0xde },
+	.gpio_mask = 0x0f,
+	.gpio_ur_mask = 0x0d,
+	.cs42l83_reset_mask = 0x0f,
+	.amp_gpio_dir = 0x12,
+	.amp_gpio_data = 0x12,
+	.amp_gpio_mask = 0x1f,
+	.spk_id_gpio_masks = { 0x08, 0x0c },
+	.tip_sense_invert = true,
+	.has_hw_spk_vol = true,
+	.intmike_nid = CS8409_CS42L83_IMAC_MIC_PIN_NID,
+	.intmike_adc_nid = CS8409_PIN_DMIC2,
+	.linein_nid = CS8409_CS42L83_IMAC_LINEIN_PIN_NID,
+	.linein_amp_nid = CS8409_CS42L83_IMAC_LINEIN_ADC_PIN_NID,
+	.reg9_intmike_dmic_mo = 0x0080,
+	.reg82_intmike_dmic_scl = 0x0002,
+	.reg82_linein_dmic_scl = 0x0001,
+};
+
+static const struct cs8409_apple_model cs8409_apple_mbp_ssm_model = {
+	.amp_type = CS8409_APPLE_AMP_SSM3515,
+	.amp_addrs = { 0x28, 0x2a, 0x2c, 0x2e },
+	.gpio_mask = 0x0f,
+	.gpio_ur_mask = 0x0d,
+	.cs42l83_reset_mask = 0x0f,
+	.spk_id_gpio_masks = { 0x04, 0 },
+	.intmike_nid = CS8409_CS42L83_MACBOOK_MIC_PIN_NID,
+	.intmike_adc_nid = CS8409_PIN_DMIC1,
+	.linein_nid = CS8409_CS42L83_MACBOOK_LINEIN_PIN_NID,
+	.linein_amp_nid = CS8409_CS42L83_MACBOOK_LINEIN_ADC_PIN_NID,
+	.reg9_intmike_dmic_mo = 0x0020,
+	.reg82_intmike_dmic_scl = 0x0001,
+	.reg82_linein_dmic_scl = 0x0002,
+};
+
+static const struct cs8409_apple_model cs8409_apple_mbp_max_model = {
+	.amp_type = CS8409_APPLE_AMP_MAX98706,
+	.amp_addrs = { 0x64, 0x62, 0x74, 0x72 },
+	.gpio_mask = 0x07,
+	.gpio_ur_mask = 0x05,
+	.cs42l83_reset_mask = 0x07,
+	.amp_gpio_dir = 0x22,
+	.amp_gpio_data = 0x22,
+	.amp_gpio_mask = 0x27,
+	.spk_id_gpio_masks = { 0x04, 0 },
+	.intmike_nid = CS8409_CS42L83_MACBOOK_MIC_PIN_NID,
+	.intmike_adc_nid = CS8409_PIN_DMIC1,
+	.linein_nid = CS8409_CS42L83_MACBOOK_LINEIN_PIN_NID,
+	.linein_amp_nid = CS8409_CS42L83_MACBOOK_LINEIN_ADC_PIN_NID,
+	.reg9_intmike_dmic_mo = 0x0020,
+	.reg82_intmike_dmic_scl = 0x0001,
+	.reg82_linein_dmic_scl = 0x0002,
+};
+
+const struct cs8409_apple_model *cs8409_apple_lookup_model(unsigned int subsystem_id)
+{
+	switch (subsystem_id) {
+	case 0x106b0e00:
+	case 0x106b0f00:
+	case 0x106b1000:
+		return &cs8409_apple_imac_model;
+	case 0x106b3300:
+	case 0x106b3600:
+		return &cs8409_apple_mbp_ssm_model;
+	case 0x106b3900:
+		return &cs8409_apple_mbp_max_model;
+	default:
+		return NULL;
+	}
+}
+
 void cs_8409_apple_mute_hp(struct hda_codec *codec)
 {
-        cs42l83_i2c_write(codec, 0x2301, 0x3f);
-        cs42l83_i2c_write(codec, 0x2303, 0x3f);
+        cs42l83_i2c_write(codec, CS42L42_MIXER_CHA_VOL, 0x3f);
+        cs42l83_i2c_write(codec, CS42L42_MIXER_CHB_VOL, 0x3f);
         cs42l83_headset_enable_off(codec);
         cs42l83_power_off_codec_output(codec);
 }
@@ -1209,15 +1282,14 @@ static const DECLARE_TLV_DB_SCALE(cs8409_apple_mic_boost_db_scale, 0, 2000, 0);
 static void cs_8409_apple_apply_spk_vol(struct hda_codec *codec, int ch)
 {
 	struct cs8409_spec *spec = codec->spec;
+	const struct cs8409_apple_model *model = spec->apple_model;
 	unsigned int val = spec->spk_mute[ch] ? 0x00 : spec->spk_vol[ch];
 
-	if (ch == 0) {
-		cs8409_i2c_write_unpaged(codec, 0xd8, 0x0004, val);
-		cs8409_i2c_write_unpaged(codec, 0xda, 0x0004, val);
-	} else {
-		cs8409_i2c_write_unpaged(codec, 0xdc, 0x0004, val);
-		cs8409_i2c_write_unpaged(codec, 0xde, 0x0004, val);
-	}
+	if (!model)
+		return;
+
+	cs8409_i2c_write_unpaged(codec, model->amp_addrs[ch * 2], TAS5764_CH_VOL, val);
+	cs8409_i2c_write_unpaged(codec, model->amp_addrs[ch * 2 + 1], TAS5764_CH_VOL, val);
 }
 
 static int cs_8409_apple_spk_vol_info(struct snd_kcontrol *kcontrol,
@@ -1334,7 +1406,7 @@ static const struct snd_kcontrol_new cs_8409_apple_spk_sw_ctrl = {
 static void cs_8409_apple_apply_hp_vol(struct hda_codec *codec, int ch)
 {
 	struct cs8409_spec *spec = codec->spec;
-	unsigned int reg = (ch == 0) ? 0x2301 : 0x2303;
+	unsigned int reg = (ch == 0) ? CS42L42_MIXER_CHA_VOL : CS42L42_MIXER_CHB_VOL;
 	unsigned int val = (spec->hp_mute[ch] || spec->hp_vol[ch] == 0) ?
 			   0x3f : (63 - spec->hp_vol[ch]);
 
@@ -1458,14 +1530,14 @@ static void cs_8409_apple_apply_mic_vol(struct hda_codec *codec)
 	unsigned int val = (spec->mic_mute || spec->mic_vol == 0) ?
 			   0x9f : ((unsigned int)(s8)((int)spec->mic_vol - 97) & 0xff);
 
-	cs42l83_i2c_write(codec, 0x1d03, val);
+	cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, val);
 }
 
 static void cs_8409_apple_apply_mic_boost(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 
-	cs42l83_i2c_update_bits(codec, 0x1d01, 0x01,
+	cs42l83_i2c_update_bits(codec, CS42L42_ADC_CTL, 0x01,
 				spec->mic_boost ? 0x01 : 0x00);
 }
 
@@ -1635,29 +1707,28 @@ static const struct snd_kcontrol_new cs_8409_apple_mic_boost_ctrl = {
 
 int cs8409_apple_probe(struct hda_codec *codec)
 {
+        const struct cs8409_apple_model *model;
         struct cs8409_spec *spec;
         int err;
         int itm;
-        //hda_nid_t *dac_nids_ptr = NULL;
-        int fixup_found = 0;
-
         int explicit = 0;
-
-        //struct hda_pcm *info = NULL;
-        //struct hda_pcm_stream *hinfo = NULL;
 
         codec_dbg(codec, "Patching for CS8409 Apple - explicit %d\n", explicit);
 
+        model = cs8409_apple_lookup_model(codec->core.subsystem_id);
+        if (!model) {
+                dev_err(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x\n",
+                        codec->core.subsystem_id);
+                return -ENODEV;
+        }
 
         spec = cs8409_apple_alloc_spec(codec);
         if (!spec)
                 return -ENOMEM;
 
-
+        spec->apple_model = model;
         spec->vendor_nid = CS8409_VENDOR_NID;
-
         spec->beep_nid = CS8409_BEEP_NID;
-
 
         spec->spk_vol[0] = 0x9f;
         spec->spk_vol[1] = 0x9f;
@@ -1671,386 +1742,87 @@ int cs8409_apple_probe(struct hda_codec *codec)
         spec->mic_mute = 0;
         spec->mic_boost = 1;
 
-
-        // so it appears we need to explicitly apply pre probe fixups here
-        // note that if the pinconfigs lists are empty the pin config fixup
-        // is effectively ignored
-
-
-        //                 codec->bus->pci->subsystem_vendor,
-
-
-        // check if we have an implementation for the current machine
-        // probably should update the fixup tables and use those
-        // for the moment just replicate the ifs being used
-        // at the moment seem to get some crash if dont have a known subsystem id
-        fixup_found = 0;
-        if (codec->core.subsystem_id == 0x106b3900) {
-                // macbook pro 14,3
-                fixup_found = 1;
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                // macbook pro 14,1?13,1, 14,2
-                fixup_found = 1;
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                // imac 18,3, 19,1, 18,2, 18,1
-                fixup_found = 1;
-        }
-
-        if (!fixup_found) {
-		dev_err(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x\n", codec->core.subsystem_id);
-                err = -ENODEV;
-                goto error;
-        }
-
-
-        // the following coding is the HDA_FIXUP_ACT_PRE_PROBE phase
-
-
-	//issue init verbs here
-
-        // now going with the Dell way of handling PIN_SENSE for jack plug/unplug events so need this
-
         codec_dbg(codec, "exec verb setup START\n");
         spec->exec_verb = codec->core.exec_verb;
         codec->core.exec_verb = cs8409_cs42l83_exec_verb;
-/*
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-        {
-                codec->core.exec_verb = cs8409_cs42l83_imac_exec_verb;
-        }
-        else:
-        {
-                codec->core.exec_verb = cs8409_cs42l83_macbook_exec_verb;
-        }
- */
         codec_dbg(codec, "exec verb setup DONE\n");
 
-	spec->scodecs[CS8409_CODEC0] = &cs8409_cs42l83_codec;
-	spec->num_scodecs = 1;
-	spec->scodecs[CS8409_CODEC0]->codec = codec;
-	spec->scodecs[CS8409_CODEC0]->suspended = 0;
-	cs8409_i2c_reset_cache(codec);
+        spec->scodecs[CS8409_CODEC0] = &cs8409_cs42l83_codec;
+        spec->num_scodecs = 1;
+        spec->scodecs[CS8409_CODEC0]->codec = codec;
+        spec->scodecs[CS8409_CODEC0]->suspended = 0;
+        cs8409_i2c_reset_cache(codec);
 
-
-        if (explicit)
-               {
-               }
-        else {
-               spec->apple = 1;
+        if (!explicit) {
+                spec->apple = 1;
 #ifndef CS8409_NEW_HDA_OPS
-               codec->patch_ops = cs_8409_apple_patch_ops;
+                codec->patch_ops = cs_8409_apple_patch_ops;
 #endif
         }
 
+        spec->gen.suppress_auto_mute = 1;
+        spec->gen.no_primary_hp = 1;
+        spec->gen.suppress_vmaster = 1;
 
-	// not sure about these
-        // the suppress_vmaster is likely reasonable as the Apple way has no dynamic volume controls on either the 8409 chip
-        // or the amp/cs42l83 chips - the volume is set on boot to a fixed level and never changed
-	spec->gen.suppress_auto_mute = 1;
-	spec->gen.no_primary_hp = 1;
-	spec->gen.suppress_vmaster = 1;
+        spec->gpio_dir = spec->scodecs[CS8409_CODEC0]->reset_gpio;
+        spec->gpio_data = 0;
+        spec->gpio_mask = model->gpio_mask;
 
-        // we probably also want to suppress auto mic
+        cs8409_fix_caps_debug(codec, CS8409_CS42L83_HP_PIN_NID);
+        cs8409_fix_caps_debug(codec, CS8409_CS42L83_HP_MIC_PIN_NID);
+        cs8409_fix_caps(codec, model->linein_nid);
 
-	// dell GPIO pins are : /* GPIO 5 out, 3,4 in */
-	// what is true is the cs8409 interrupt GPIO is pin 1
-	// aah - the reset GPIO pin is 0x02
-	spec->gpio_dir = spec->scodecs[CS8409_CODEC0]->reset_gpio;
-	spec->gpio_data = 0;
-	if (codec->core.subsystem_id == 0x106b3900) {
-		spec->gpio_mask = 0x07;
-	}
-	else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-		spec->gpio_mask = 0x0f;
-	}
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-		spec->gpio_mask = 0x0f;
-	}
-	else {
-		dev_info(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-	}
-
-
-	// dell init : /* Basic initial sequence for specific hw configuration */
-
-
-        //snd_array_for_each(&codec->init_pins, i, pin) {
-        //snd_array_for_each(&codec->driver_pins, i, pin) {
-
-
-        // as per Apple we need to fix the pin config for the linein nid (it defaults as no conn, Line Out which messes the auto config)
-        // (assuming this swaps as nid swaps for macbook pro/imac)
-        // except define device as line in not mic in as per Apple plus make it a jack like
-        // the other jack inputs (so 0x00800101 not 0x90a00101 as per Apple)
-
-        //        { }
-        //        { }
-
-
-        // cs8409_fix_caps overrides the jack nid to AC_PINCAP_IMP_SENSE and AC_PINCAP_PRES_DETECT parameters
-        // and adds AC_WCAP_UNSOL_CAP to the wcaps
-        // - not sure we should do this for AC_WCAP_UNSOL_CAP for Apple
-        // - but that depends on how we implement features
-        // currently we re-write snd_hda_jack_detect_enable_callback_mst and remove the AC_VERB_SET_UNSOLICITED_ENABLE
-        // setup (because we get unsol responses by default)
-        // but new idea is could fixup the exec_verb replacement and skip any AC_VERB_SET_UNSOLICITED_ENABLE
-        // commands received
-
-	// we have one jack but 2 nids to setup - one for output and one for input
-	// the headphone output/input is same for both imac and macbook pros
-	// version of cs8409_fix_caps with some debug prints
-	cs8409_fix_caps_debug(codec, CS8409_CS42L83_HP_PIN_NID);
-	cs8409_fix_caps_debug(codec, CS8409_CS42L83_HP_MIC_PIN_NID);
-
-	// we also need to setup the linein nid (why is there no lineout??)
-	// (note that the internal mike is permanent - on the other hand we do need to turn it off if headset with mike
-	//  is plugged in???)
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-		cs8409_fix_caps(codec, CS8409_CS42L83_IMAC_LINEIN_PIN_NID);
-	} else {
-		cs8409_fix_caps(codec, CS8409_CS42L83_MACBOOK_LINEIN_PIN_NID);
-	}
-
-
-        // note that the auto config doesnt issue any PIN_SENSE commands but it does use the PINCAP data
-        // check_auto_mute_availability uses the PINCAP to determine if a nid can have a jack
-        // via is_jack_detectable - however because suppress_automute is set to 1
-        // check_auto_mute_availability exits before calling this function
-        // maybe because check_auto_mic_availability is also called which also calls is_jack_detectable
-        // and is not suppressed
-        // so from this we can gather that all auto_mute/automute functionality must be handled explicitly
-        // (and not from eg snd_hda_gen_hp_automute/snd_hda_gen_line_automute)
-        // whereas auto_mic functionality is handled by the generic functions eg snd_hda_gen_mic_autoswitch
-
-
-        // Analysis of jack reporting so far:
-        // the default coding for generic jack reporting seems to be as follows:
-        // the default snd_hda_jack_unsol_event sets jack_dirty to 1 for the jack entry for the nid
-        // connected to the jack
-        // calls any callbacks for jack events (as set by snd_hda_jack_detect_enable_callback_mst)
-        // and then calls snd_hda_jack_report_sync
-        // snd_hda_jack_report_sync is the critically important function
-        // this function calls jack_detect_update which uses an AC_VERB_GET_PIN_SENSE verb to detect
-        // current jack status then unsets jack_dirty to 0
-        // then for all jacks the current pin sense state AND button state is reported to the user level
-        // via snd_jack_report (a function of jack.c in core directory)
-        // which updates user level with a snd_kctl_jack_report - a function of ctljack.c in core
-        // which issues a snd_ctl_notify using SNDRV_CTL_EVENT_MASK_VALUE and the previously prepared
-        // pin sense state AND button state
-
-
-	// tip sense setups done here
-
-        // moved to post auto config
-
-
-        // use this to cause unsolicited responses to be stored
-        // but not run
         spec->block_unsol = 0;
-
         INIT_LIST_HEAD(&spec->unsol_list);
+        for (itm = 0; itm < 10; itm++)
+                spec->unsol_items_prealloc_used[itm] = 0;
 
-        for (itm=0; itm<10; itm++)
-                { spec->unsol_items_prealloc_used[itm] = 0; }
-
-
-        // for the moment set initial jack status to not present
-        // we will detect if have jack plugged in on boot later
         spec->jack_present = 0;
-
-
         spec->headset_type = 0;
-
         spec->have_mike = 0;
-
         spec->have_buttons = 0;
-
         spec->playing = 0;
         spec->capturing = 0;
-
         spec->headset_play_format_setup_needed = 1;
         spec->headset_capture_format_setup_needed = 1;
-
         spec->headset_presetup_done = 0;
-
-
-        // use this to distinguish which unsolicited phase we are in
-        // for the moment - we only seem to get a tag of 0x37 and dont see any
-        // different tags being setup in OSX logs
         spec->headset_phase = 0;
-
         spec->headset_enable = 0;
 
-
-        // setup the intmike and linein nids
-        // these are swapped between macbook pros and imacs
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-        {
-                spec->intmike_nid = 0x45;
-                spec->intmike_adc_nid = 0x23;
-                spec->linein_nid = 0x44;
-                spec->linein_amp_nid = 0x22;
-        }
-        else
-        {
-                spec->intmike_nid = 0x44;
-                spec->intmike_adc_nid = 0x22;
-                spec->linein_nid = 0x45;
-                spec->linein_amp_nid = 0x23;
-        }
+        spec->intmike_nid = model->intmike_nid;
+        spec->intmike_adc_nid = model->intmike_adc_nid;
+        spec->linein_nid = model->linein_nid;
+        spec->linein_amp_nid = model->linein_amp_nid;
+        spec->reg9_intmike_dmic_mo = model->reg9_intmike_dmic_mo;
+        spec->reg82_intmike_dmic_scl = model->reg82_intmike_dmic_scl;
+        spec->reg82_linein_dmic_scl = model->reg82_linein_dmic_scl;
 
         codec_dbg(codec, "intmike_nid     is 0x%02x\n", spec->intmike_nid);
         codec_dbg(codec, "intmike_acc_nid is 0x%02x\n", spec->intmike_adc_nid);
 
-
-        // ASP is Audio Serial Port
-        // DMIC is Digital Microphone Input
-        //
-        // so it appears that while the intmike/linein nid functions are swapped between macbook pro and imacs
-        // the digital mike paths associated with the nids are fixed - which means the digital mike path
-        // swaps between macbooks and imac
-        // ie nid 0x44 -> 0x22 path 0x82 : 0x0001 ie DMIC1
-        // ie nid 0x45 -> 0x23 path 0x82 : 0x0002 ie DMIC2
-
-        // current status 0x82 reg:
-        // macbook pro and imac use 0x5400 for speaker amps - ASP1 (nid indpendent??)
-        // macbook pro and imac use 0xa800 for headset  amp - ASP2 (nid indpendent??)
-        // macbook pro          use 0x0001 for internal mike? - DMIC1 (nid dependent)
-        // macbook imac         use 0x0002 for internal mike? - DMIC2 (nid dependent)
-        // macbook pro          use 0x0002 for linein? - DMIC2 (nid dependent)
-        // macbook imac         use 0x0001 for linein? - DMIC1 (nid dependent)
-
-        // headphone/headset output path
-        // nid 0x0a -> 0x2c
-
-        // headset mike path
-        // nid 0x3c -> 0x1a
-
-        // combining data from cs4208_...inf with new 8409 updates in patch_cirrus for DEL laptops
-        // it seems reg 0x0009 is associated with the digital mikes
-        // vendor reg 0x0009 - 0x0023 : DMIC1_MO=10b, DMIC1/2_SR=1
-        //                   - 0x0003 : DMIC1_MO=00b, DMIC1/2_SR=1
-        //                   - 0x0043 : DMIC2_MO=01b, DMIC1/2_SR=1
-        //                   - 0x0083 : DMIC2_MO=10b, DMIC1/2_SR=1 - this is my guess
-        // note that Apple also sets bit 0x0010 which so far is undocumented as is not consistent with above data
-        //                   - 0x0033 : DMIC1_MO=11b, DMIC1/2_SR=1
-        //                   - 0x0093 : DMIC2_MO=10b, DMIC1_MO=01b?, DMIC1/2_SR=1
-
-        // it appears we need to swap a number of vendor node register fields because of the above path swap
-        // vendor reg 0x0009 - associated with internal mike from macbook pros
-        //      OSX function setConnectionSelect
-        //      macbook pro init        0x0013 -> 0x0033 ie 0x0020 bit set
-        //             imac init        0x0013 -> 0x0093 ie 0x0080 bit set
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-        {
-                spec->reg9_intmike_dmic_mo = 0x0080;    // DMIC2_MO=10b
-        }
-        else
-        {
-                spec->reg9_intmike_dmic_mo = 0x0020;    // DMIC1_MO=10b
-        }
-
-        // vendor reg 0x0082 - this is a very complex reg
-        //                   - it appears to contain 2 sort of separate items - the ASP1 and ASP2 enables and the DMIC1/DMIC2 SCL enables
-        //                   - 0xfc03 : ASP1/2_xxx_EN=1, ASP1/2_MCLK_EN=0, DMIC1/2_SCL_EN=1 (was DMIC1_SCL_EN in comments but thinks thats wrong given below)
-        //                   - 0xfc01 : (ASP1/2_xxx_EN = 1, ASP1/2_MCLK_EN = 0, DMIC1_SCL_EN = 1)
-        //                   - 0xff03 : (ASP1/2_xxx_EN = 1, DMIC1/2_SCL_EN = 1)
-        //                   - 0xfd02 : (ASP1/2_xxx_EN = 1, ASP2_MCLK_EN = 0, DMIC2_SCL_EN = 1)
-        //                   - 0xfe03 : (ASP1/2_xxx_EN = 1, ASP1_MCLK_EN = 0, DMIC1/2_SCL_EN = 1)
-        //                   - so (ASP1_MCLK_EN is 0x0100 and ASP2_MCLK_EN is 0x0200)
-        //                   - from the OSX codes we seem to have
-        //                   - 0xa800 : ASP2_xxx_EN = 1, ASP1/2_MCLK_EN = 0
-        //                   - 0x5400 : ASP1_xxx_EN = 1, ASP1/2_MCLK_EN = 0
-
-        // vendor reg 0x0082 - we need to update the DMIC bit fields but not the ASP bit fields for macbook/imac switch
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-        {
-                spec->reg82_intmike_dmic_scl = 0x0002;   // DMIC2_SCL_EN
-                spec->reg82_linein_dmic_scl = 0x0001;    // DMIC1_SCL_EN
-        }
-        else
-        {
-                spec->reg82_intmike_dmic_scl = 0x0001;   // DMIC1_SCL_EN
-                spec->reg82_linein_dmic_scl = 0x0002;    // DMIC2_SCL_EN
-        }
-
-
-        // the jack detect enable callback can be either in PRE_PROBE or PROBE phase
-
         codec_dbg(codec, "cs 8409 jack used %d\n", codec->jacktbl_used);
 
-        // we need to figure out how to setup the jack detect callback
-        // not clear what nid should be used - 0x01 or 0x47
-        // added a tag argument because we seem to get a tag
-        // so far the tag seems to be 0x37
+        if (!explicit) {
+                codec_dbg(codec, "pre cs_8409_apple_parse_auto_config\n");
+                err = cs_8409_apple_parse_auto_config(codec);
+                if (err < 0)
+                        goto error;
+                codec_dbg(codec, "post cs_8409_apple_parse_auto_config\n");
+        }
 
+        spec->gen.pcm_playback_hook = cs_8409_playback_pcm_hook_cleanup_locked;
+        spec->gen.pcm_capture_hook = cs_8409_capture_pcm_hook_cleanup_locked;
+        spec->gen.automute_hook = cs_8409_automute;
 
-        // so it appears we dont get interrupts in the auto config stage
-
-       if (!explicit)
-       {
-
-              codec_dbg(codec, "pre cs_8409_apple_parse_auto_config\n");
-
-              err = cs_8409_apple_parse_auto_config(codec);
-              if (err < 0)
-                      goto error;
-
-              codec_dbg(codec, "post cs_8409_apple_parse_auto_config\n");
-       }
-
-
-       // dump the rates/format of the afg node
-       // still havent figured out how the user space gets the allowed formats
-       // ah - may have figured this
-       // except that at this point this is NULL - we need to be after build pcms
-       //info = spec->gen.pcm_rec[0];
-       //       hinfo = &(info->stream[SNDRV_PCM_STREAM_PLAYBACK]);
-
-
-	// the following code would be the HDA_FIXUP_ACT_PROBE phase
-
-
-        // new idea to try and use the gated/gating jack function as we have only one jack
-        // and this seems to be what gating/gated jacks seem to be designed for
-
-
-	// this is how to fix the format for the streams
-	// dell : /* Fix Sample Rate to 48kHz */
-
-
-	spec->gen.pcm_playback_hook = cs_8409_playback_pcm_hook_cleanup_locked;
-
-	spec->gen.pcm_capture_hook = cs_8409_capture_pcm_hook_cleanup_locked;
-
-	spec->gen.automute_hook = cs_8409_automute;
-
-
-	// so this seems to be how we setup volume controls for the headphones
-	// - but this sets up controls on the 8409 to directly update the cs42l42
-	// - this is not how apple does things - all volume controls must occur
-        // prior to this driver
-        // the problem is this means we need some pulse/alsa configuration to setup
-        // such controls
-
-	// del : /* Set initial DMIC volume to -26 dB */
-        //                                      HDA_INPUT, 0, 0xff, 0x19);
-        //                        &cs42l42_dac_volume_mixer);
-        //                        &cs42l42_adc_volume_mixer);
-
-	if (codec->core.subsystem_id == 0x106b1000 ||
-	    codec->core.subsystem_id == 0x106b0f00 ||
-	    codec->core.subsystem_id == 0x106b0e00) {
-		if (!snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Volume",
-					  &cs_8409_apple_spk_vol_ctrl) ||
-		    !snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Switch",
-					  &cs_8409_apple_spk_sw_ctrl)) {
-			err = -ENOMEM;
-			goto error;
-		}
-	}
+        if (model->has_hw_spk_vol) {
+                if (!snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Volume",
+                                          &cs_8409_apple_spk_vol_ctrl) ||
+                    !snd_hda_gen_add_kctl(&spec->gen, "Speaker Playback Switch",
+                                          &cs_8409_apple_spk_sw_ctrl)) {
+                        err = -ENOMEM;
+                        goto error;
+                }
+        }
 	if (!snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Volume",
 				  &cs_8409_apple_hp_vol_ctrl) ||
 	    !snd_hda_gen_add_kctl(&spec->gen, "Headphone Playback Switch",

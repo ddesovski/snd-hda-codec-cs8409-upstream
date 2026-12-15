@@ -197,19 +197,19 @@ static void enable_i2c(struct hda_codec *codec)
 
         // codes from windows cs4208_38.inf file
         // 0x9008 = PLL1_EN(0x1000),I2C_EN(0x8)
-        cs8409_vendor_coef_get_locked(codec, 0x0000); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1691
-        cs8409_vendor_coef_set_locked(codec, 0x0000, 0x9008); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1695
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1691
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1695
 
         // 0x0002 0x0080 +GPIO_I2C (0x80) not used ASP1_BUS_IDLE = 0x200 ASP2_BUS_IDLE = 0x800 (0b1010) ASP1/2_BUS_IDLE = 10
         // 0x005b undocumented
-        cs8409_vendor_coef_get_locked(codec, 0x0002); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1699
-        cs8409_vendor_coef_set_locked(codec, 0x0002, 0x0080); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1703
-        cs8409_vendor_coef_get_locked(codec, 0x0002); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1707
-        cs8409_vendor_coef_get_locked(codec, 0x005b); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1711
-        cs8409_vendor_coef_set_locked(codec, 0x005b, 0x0010); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1715
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1699
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0080); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1703
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1707
+        cs8409_vendor_coef_get_locked(codec, CS8409_I2C_CTRL); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1711
+        cs8409_vendor_coef_set_locked(codec, CS8409_I2C_CTRL, 0x0010); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1715
 
-        cs8409_vendor_coef_get_locked(codec, 0x0000); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1719
-        cs8409_vendor_coef_set_locked(codec, 0x0000, 0x9000); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1723
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1719
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9000); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1723
 
 
 }
@@ -228,18 +228,18 @@ static void init_for_node_vendor(struct hda_codec *codec)
         // Im certain this is enabling the i2c clock
         // codes from windows cs4208_38.inf file
         // 0x9008 = PLL1_EN(0x1000),I2C_EN(0x8)
-        cs8409_vendor_coef_get_locked(codec, 0x0000); //   coef read 1371
-        cs8409_vendor_coef_set_locked(codec, 0x0000, 0x9008); //   coef write 1375
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); //   coef read 1371
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008); //   coef write 1375
 
         // clear these coefs
-        cs8409_vendor_coef_get_locked(codec, 0x0001); //   coef read 1379
-        cs8409_vendor_coef_set_locked(codec, 0x0001, 0x0000); //   coef write 1383
-        cs8409_vendor_coef_set_locked(codec, 0x0017, 0x0000); //   coef write 1387
-        cs8409_vendor_coef_set_locked(codec, 0x0018, 0x0000); //   coef write 1391
-        cs8409_vendor_coef_set_locked(codec, 0x0002, 0x0000); //   coef write 1395
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 1379
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0000); //   coef write 1383
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000); //   coef write 1387
+        cs8409_vendor_coef_set_locked(codec, ASP2_SYNC_CTRL, 0x0000); //   coef write 1391
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0000); //   coef write 1395
 
-        //coef_ret = cs8409_vendor_coef_set_locked(codec, 0x19, 0x8000);
-        cs8409_vendor_coef_set_locked(codec, 0x19, 0x8000);
+        //coef_ret = cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8000);
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8000);
 
         //if (coef_ret == -1) error;
 
@@ -255,61 +255,76 @@ static void init_for_node_vendor(struct hda_codec *codec)
 
         // 0x82 0x0000 ASP1/2_xxx_EN = 0, DMIC1/2_SCL_EN = 0
         // others not documented cs4208_38.inf
-        cs8409_vendor_coef_set_locked(codec, 0x000a, 0x0000); //   coef write 1651
-        cs8409_vendor_coef_set_locked(codec, 0x0082, 0x0000); //   coef write 1655
-        cs8409_vendor_coef_set_locked(codec, 0x006b, 0x001f); //   coef write 1659
-        cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); //   coef write 1663
-        cs8409_vendor_coef_set_locked(codec, 0x0082, 0x0000); //   coef write 1667
+        cs8409_vendor_coef_set_locked(codec, CS8409_BEEP_CFG, 0x0000); //   coef write 1651
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000); //   coef write 1655
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); //   coef write 1659
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); //   coef write 1663
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000); //   coef write 1667
 
 
         codec_dbg(codec, "command init_for_node_vendor end\n");
 
 }
 
+static const unsigned int cs42l83_irq_status_regs[] = {
+	CS42L42_ADC_OVFL_STATUS,
+	CS42L42_MIXER_STATUS,
+	CS42L42_SRC_STATUS,
+	CS42L42_ASP_RX_STATUS,
+	CS42L42_ASP_TX_STATUS,
+	CS42L42_SRCPL_INT_STATUS,
+	CS42L42_VPMON_STATUS,
+	CS42L42_PLL_LOCK_STATUS,
+};
+
+static void cs42l83_clear_irq_status_regs(struct hda_codec *codec,
+					  bool read_codec_status)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(cs42l83_irq_status_regs); i++)
+		cs42l83_i2c_read(codec, cs42l83_irq_status_regs[i]);
+	if (read_codec_status)
+		cs42l83_i2c_read(codec, CS42L42_CODEC_STATUS);
+	cs42l83_i2c_read(codec, CS42L42_TSRS_PLUG_STATUS);
+}
+
+static void cs8409_i2c_write_unpaged_seq(struct hda_codec *codec, u8 i2c_addr,
+					 const struct cs8409_i2c_param *seq,
+					 size_t count)
+{
+	size_t i;
+
+	for (i = 0; i < count; i++)
+		cs8409_i2c_write_unpaged(codec, i2c_addr, seq[i].addr, seq[i].value);
+}
+
 static void determine_speaker_id(struct hda_codec *codec)
 {
-        int retval;
+	struct cs8409_spec *spec = codec->spec;
+	const struct cs8409_apple_model *model = spec->apple_model;
+	int i, retval;
 
-        // this is determineSpeakerID
-        // this does not make sense - this just checks a GPIO pin??
+	codec_dbg(codec, "command determine_speaker_id start\n");
 
-        codec_dbg(codec, "command determine_speaker_id start\n");
+	if (!model)
+		return;
 
-        // this is call AppleHDAFunctionGroup::setGPIOEnable in determineSpeakerID
+	for (i = 0; i < ARRAY_SIZE(model->spk_id_gpio_masks); i++) {
+		u8 mask = model->spk_id_gpio_masks[i];
 
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-        {
-
-
-
-
-                snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, 0x00000008); // 0x00171608
-
-                retval = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DATA, 0x00000000); // 0x001f1500
-
-                codec_dbg(codec, "command determine_speaker_id gpio mask 0x8 data 0x%08x\n", retval);
-
-                snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, 0x0000000c); // 0x0017160c
-
-                retval = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DATA, 0x00000000); // 0x001f1500
-
-                codec_dbg(codec, "command determine_speaker_id gpio mask 0xc data 0x%08x\n", retval);
-
-	}
-	else
-        {
-
-
-                snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, 0x04); // 0x00171604
-
-                retval = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DATA, 0x00000000); // 0x001f1500
-
-                codec_dbg(codec, "command determine_speaker_id gpio mask 0x4 data 0x%08x\n", retval);
-
+		if (!mask)
+			break;
+		snd_hda_codec_write(codec, codec->core.afg, 0,
+				    AC_VERB_SET_GPIO_MASK, mask);
+		retval = snd_hda_codec_read(codec, codec->core.afg, 0,
+					    AC_VERB_GET_GPIO_DATA, 0x00000000);
+		codec_dbg(codec,
+			  "command determine_speaker_id gpio mask 0x%x data 0x%08x\n",
+			  mask, retval);
 	}
 
-        codec_dbg(codec, "command determine_speaker_id end\n");
-
+	codec_dbg(codec, "command determine_speaker_id end\n");
 }
 
 
@@ -461,16 +476,7 @@ static void cs42l83_reset(struct hda_codec *codec)
 
         cs8409_i2c_reset_cache(codec);
 
-        cs42l83_i2c_read(codec, 0x1301); // snd_hda
-        cs42l83_i2c_read(codec, 0x1302); // snd_hda
-        cs42l83_i2c_read(codec, 0x1303); // snd_hda
-        cs42l83_i2c_read(codec, 0x1304); // snd_hda
-        cs42l83_i2c_read(codec, 0x1305); // snd_hda
-        cs42l83_i2c_read(codec, 0x130b); // snd_hda
-        cs42l83_i2c_read(codec, 0x130d); // snd_hda
-        cs42l83_i2c_read(codec, 0x130e); // snd_hda
-        cs42l83_i2c_read(codec, 0x1308); // snd_hda
-        cs42l83_i2c_read(codec, 0x130f); // snd_hda
+        cs42l83_clear_irq_status_regs(codec, true);
 
         codec_dbg(codec, "command cs42l83_reset end\n");
 }
@@ -484,8 +490,8 @@ static int cs42l83_device_id(struct hda_codec *codec)
         // in AppleHDATDM_CS42L83::init
 
 
-        retval_dev = cs42l83_i2c_read(codec, 0x1001); // snd_hda
-        retval_rev = cs42l83_i2c_read(codec, 0x1005); // snd_hda
+        retval_dev = cs42l83_i2c_read(codec, CS42L42_DEVID_AB); // snd_hda
+        retval_rev = cs42l83_i2c_read(codec, CS42L42_REVID); // snd_hda
 
         ret_id = ((retval_dev & 0xff) << 16) | (retval_rev & 0xff);
 
@@ -494,228 +500,125 @@ static int cs42l83_device_id(struct hda_codec *codec)
         return ret_id;
 }
 
+static const struct cs8409_i2c_param cs42l83_inithw_clamp_mask_seq[] = {
+	{ CS42L42_HS_CLAMP_DISABLE, 0x0001 },
+	{ CS42L42_TSRS_PLUG_INT_MASK, 0x000f },
+};
+
+static const struct cs8409_i2c_param cs42l83_inithw_irq_mask_seq[] = {
+	{ CS42L42_MIXER_ADC_VOL, 0x003f },
+	{ CS42L42_DAC_CTL1, 0x0000 },
+	{ CS42L42_HS_SWITCH_CTL, 0x00a6 },
+	{ CS42L42_ADC_OVFL_INT_MASK, 0x0000 },
+	{ CS42L42_MIXER_INT_MASK, 0x0000 },
+	{ CS42L42_SRC_INT_MASK, 0x0000 },
+	{ CS42L42_ASP_RX_INT_MASK, 0x0000 },
+	{ CS42L42_ASP_TX_INT_MASK, 0x0000 },
+};
+
+static const struct cs8409_i2c_param cs42l83_inithw_vpmon_pll_mask_seq[] = {
+	{ CS42L42_VPMON_INT_MASK, 0x0000 },
+	{ CS42L42_PLL_LOCK_INT_MASK, 0x0000 },
+};
+
 static void cs42l83_inithw(struct hda_codec *codec)
 {
-
-        // AppleHDATDM_CS42L83::_initHW() called from AppleHDATDM_CS42L83::init
-
-        // this triggers the 1st UNSOL response
-
         codec_dbg(codec, "command cs42l83_inithw start\n");
 
+        cs42l83_i2c_read(codec, CS42L42_PWR_CTL3); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_PWR_CTL3, 0x0022); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1103); // snd_hda
-        cs42l83_i2c_write(codec, 0x1103, 0x0022); // snd_hda
+        cs42l83_i2c_bulk_write(codec, cs42l83_inithw_clamp_mask_seq,
+                               ARRAY_SIZE(cs42l83_inithw_clamp_mask_seq));
 
-        cs42l83_i2c_write(codec, 0x1129, 0x0001); // snd_hda
-        cs42l83_i2c_write(codec, 0x1320, 0x000f); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0003); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x131b); // snd_hda
-        cs42l83_i2c_write(codec, 0x131b, 0x0003); // snd_hda
+        cs42l83_i2c_bulk_write(codec, cs42l83_inithw_irq_mask_seq,
+                               ARRAY_SIZE(cs42l83_inithw_irq_mask_seq));
 
-        cs42l83_i2c_write(codec, 0x2302, 0x003f); // snd_hda
-        cs42l83_i2c_write(codec, 0x1f01, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x1121, 0x00a6); // snd_hda
-        cs42l83_i2c_write(codec, 0x1316, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x1317, 0x0000); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_MASK); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_SRCPL_INT_MASK, 0x001a); // snd_hda
 
-        // this triggers an UNSOL response with interrupt cleared state
-        // this writes to SRC Interrupt Mask unmasking all interrupts
-
-        cs42l83_i2c_write(codec, 0x1318, 0x0000); // snd_hda
-
-
-        cs42l83_i2c_write(codec, 0x1319, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x131a, 0x0000); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x131c); // snd_hda
-        cs42l83_i2c_write(codec, 0x131c, 0x001a); // snd_hda
-
-        cs42l83_i2c_write(codec, 0x131e, 0x0000); // snd_hda
-        cs42l83_i2c_write(codec, 0x131f, 0x0000); // snd_hda
-        cs42l83_i2c_read(codec, 0x1301); // snd_hda
-        cs42l83_i2c_read(codec, 0x1302); // snd_hda
-        cs42l83_i2c_read(codec, 0x1303); // snd_hda
-        cs42l83_i2c_read(codec, 0x1304); // snd_hda
-        cs42l83_i2c_read(codec, 0x1305); // snd_hda
-        cs42l83_i2c_read(codec, 0x130b); // snd_hda
-        cs42l83_i2c_read(codec, 0x130d); // snd_hda
-        cs42l83_i2c_read(codec, 0x130e); // snd_hda
-        cs42l83_i2c_read(codec, 0x1308); // snd_hda
-        cs42l83_i2c_read(codec, 0x130f); // snd_hda
-
-        // the following is setting the power register
+        cs42l83_i2c_bulk_write(codec, cs42l83_inithw_vpmon_pll_mask_seq,
+                               ARRAY_SIZE(cs42l83_inithw_vpmon_pll_mask_seq));
+        cs42l83_clear_irq_status_regs(codec, true);
 
         // register 0x1101 - Power Down Control 1
         //                   0xff powered down 0x00 powered up
         //                   changed from 0xff to 0xfe (Codec power up)
-
-        cs42l83_i2c_read(codec, 0x1101); // snd_hda
-        cs42l83_i2c_write(codec, 0x1101, 0x00fe); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_PWR_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_PWR_CTL1, 0x00fe); // snd_hda
         cs_8409_apple_mute_hp(codec);
 
-        // the following is setting the mic detect register
-
         // register 0x1b75 - Mic Detect Control 1
-        //                   changed from 0x1f ((0x80 LATCH_TO_VP unset, HS_DETECT_LEVEL 1f) to 0x9f (0x80 LATCH_TO_VP set, HS_DETECT_LEVEL 0x1f)
-
-        cs42l83_i2c_read(codec, 0x1b75); // snd_hda
-        cs42l83_i2c_write(codec, 0x1b75, 0x009f); // snd_hda
-
+        //                   changed from 0x1f to 0x9f
+        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f); // snd_hda
 
         codec_dbg(codec, "command cs42l83_inithw end\n");
 }
 
-static void setup_gpio_set_20(struct hda_codec *codec);
-
-static void setup_amps_reset_i2c_max(struct hda_codec *codec)
+static void setup_amp_gpio(struct hda_codec *codec,
+                           const struct cs8409_apple_model *model)
 {
-        // based on info from bugs 195671 and 110561
-        // and that writing to coef index 0x59 seems to be the i2c address hence the i2c address following are
-        // the amps 62, 64, 72, 74
-        // also the data being sent does correpond to the registers of the MAX98372 from data sheet
-        // which is supposedly similar to the actual MAX98706
-        // all analysis of the i2cWrite data is based on the MAX98372 data sheet
+        if (!model || !model->amp_gpio_mask)
+                return;
 
-        setup_gpio_set_20(codec);
-
-        cs8409_i2c_write_unpaged(codec, 0x64, 0x0051, 0x0001); // snd_hda
-
-        setup_gpio_set_20(codec);
-
-        cs8409_i2c_write_unpaged(codec, 0x62, 0x0051, 0x0001); // snd_hda
-
-        setup_gpio_set_20(codec);
-
-        cs8409_i2c_write_unpaged(codec, 0x74, 0x0051, 0x0001); // snd_hda
-
-        setup_gpio_set_20(codec);
-
-        cs8409_i2c_write_unpaged(codec, 0x72, 0x0051, 0x0001); // snd_hda
-
+        codec_dbg(codec, "command setup_amp_gpio start\n");
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION,
+                            model->amp_gpio_dir);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA,
+                            model->amp_gpio_data);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK,
+                            model->amp_gpio_mask);
+        codec_dbg(codec, "command setup_amp_gpio end\n");
 }
 
-static void setup_gpio_set_20(struct hda_codec *codec)
+static const struct cs8409_i2c_param tas5764_reset_seq[] = {
+        { TAS5764_POWER_CTRL, 0x00fc },
+        { TAS5764_DIGITAL_CTRL, 0x0004 },
+        { TAS5764_VOL_CTRL, 0x0080 },
+        { TAS5764_CH_VOL, 0x00cf },
+        { TAS5764_ANALOG_CTRL, 0x0051 },
+        { TAS5764_FAULT_CFG, 0x0000 },
+        { TAS5764_DIGITAL_CLIP1, 0x00ff },
+        { TAS5764_DIGITAL_CLIP2, 0x00fc },
+        { TAS5764_REG_13, 0x0000 },
+        { TAS5764_REG_14, 0x0002 },
+};
+
+static void setup_amps_reset(struct hda_codec *codec)
 {
+        struct cs8409_spec *spec = codec->spec;
+        const struct cs8409_apple_model *model = spec->apple_model;
+        int i;
 
-        // plausibly AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState(bool)
+        if (!model)
+                return;
 
-        // I think this may be associated with the amps
-        // - this is a difference between the MBP 13,1 and SSM amps and 14,3 and MAX amps
-        // its either applying power to the amps or taking them out of reset
-        // (note that unlike GPIO 2 there doesnt seem to be a clear 20)
-
-        codec_dbg(codec, "command setup_gpio_set_20 start\n");
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000022); // 0x00171722
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000022); // 0x00171522
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, 0x00000027); // 0x00171627
-
-
-        codec_dbg(codec, "command setup_gpio_set_20 end\n");
-}
-
-
-static void setup_amps_reset_i2c_ssm3(struct hda_codec *codec)
-{
-
-
-        cs8409_i2c_write_unpaged(codec, 0x28, 0x0000, 0x0083); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0x2a, 0x0000, 0x0083); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0x2c, 0x0000, 0x0083); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0x2e, 0x0000, 0x0083); // snd_hda
-
-}
-
-
-static void setup_gpio_set_10(struct hda_codec *codec);
-
-static void setup_amps_reset_i2c_tas576(struct hda_codec *codec)
-{
-        // the Texas TAS5764 is undocumented - the nearest seems to be the TAS5760md
-        // which has some similarities but some discrepancies
-        // for the moment using the TAS5760md registers where they seem to be similar
-        // based on info that writing to coef index 0x59 seems to be the i2c address hence the amps i2c address following are
-
-        setup_gpio_set_10(codec);
-
-
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0001, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0002, 0x0004); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0003, 0x0080); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0004, 0x00cf); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0006, 0x0051); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0008, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0010, 0x00ff); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0011, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0013, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0014, 0x0002); // snd_hda
-
-        setup_gpio_set_10(codec);
-
-
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0001, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0002, 0x0004); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0003, 0x0080); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0004, 0x00cf); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0006, 0x0051); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0008, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0010, 0x00ff); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0011, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0013, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0014, 0x0002); // snd_hda
-
-        setup_gpio_set_10(codec);
-
-
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0001, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0002, 0x0004); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0003, 0x0080); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0004, 0x00cf); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0006, 0x0051); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0008, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0010, 0x00ff); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0011, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0013, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0014, 0x0002); // snd_hda
-
-        setup_gpio_set_10(codec);
-
-
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0001, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0002, 0x0004); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0003, 0x0080); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0004, 0x00cf); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0006, 0x0051); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0008, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0010, 0x00ff); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0011, 0x00fc); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0013, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0014, 0x0002); // snd_hda
-
-}
-
-static void setup_gpio_set_10(struct hda_codec *codec)
-{
-
-        // plausibly AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState(bool)
-
-        // I think this may be associated with the amps
-        // its either applying power to the amps or taking them out of reset
-        // (note that unlike GPIO 2 there doesnt seem to be a clear 10)
-
-	// note that this seems to be following the MAX style setup
-
-        codec_dbg(codec, "command setup_gpio_set_10 start\n");
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000012); // 0x00171712
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000012); // 0x00171512
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, 0x0000001f); // 0x0017161f
-
-
-        codec_dbg(codec, "command setup_gpio_set_10 end\n");
+        switch (model->amp_type) {
+        case CS8409_APPLE_AMP_MAX98706:
+                for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++) {
+                        setup_amp_gpio(codec, model);
+                        cs8409_i2c_write_unpaged(codec, model->amp_addrs[i],
+                                                 MAX98706_RESET_CTRL, 0x0001);
+                }
+                break;
+        case CS8409_APPLE_AMP_SSM3515:
+                for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++)
+                        cs8409_i2c_write_unpaged(codec, model->amp_addrs[i],
+                                                 SSM3515_PWR_CTRL, 0x0083);
+                break;
+        case CS8409_APPLE_AMP_TAS5764:
+                for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++) {
+                        setup_amp_gpio(codec, model);
+                        cs8409_i2c_write_unpaged_seq(codec, model->amp_addrs[i],
+                                                     tas5764_reset_seq,
+                                                     ARRAY_SIZE(tas5764_reset_seq));
+                }
+                break;
+        }
 }
 
 
@@ -746,14 +649,14 @@ static void cs42l83_mic_detect(struct hda_codec *codec)
         // ah - the log may not be ordered - they are output as a bunch at the end!!
 
 
-        retval = cs42l83_i2c_read(codec, 0x1b75); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
 
         if (detect_standby)
                 newval = (retval & 0x7f);
         else
                 newval = (retval | 0x80);
 
-        cs42l83_i2c_write(codec, 0x1b75, 0x009f); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f); // snd_hda
 
         codec_dbg(codec, "command cs42l83_mic_detect end\n");
 }
@@ -771,7 +674,7 @@ static void cs42l83_tip_sense(struct hda_codec *codec, int invert)
         //                   changed from 0x02 (default) to 0xc0 (short detect)
 
 
-        retval = cs42l83_i2c_read(codec, 0x1b73); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_TIPSENSE_CTL); // snd_hda
 
         // invert indicates inverted signal path for physical jack presence detect circuit
 
@@ -784,9 +687,9 @@ static void cs42l83_tip_sense(struct hda_codec *codec, int invert)
 
 
         if (invert)
-                cs42l83_i2c_write(codec, 0x1b73, 0x00e0); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00e0); // snd_hda
         else
-                cs42l83_i2c_write(codec, 0x1b73, 0x00c0); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00c0); // snd_hda
 
         codec_dbg(codec, "command cs42l83_tip_sense end\n");
 }
@@ -806,7 +709,7 @@ static int tdm_in_use(struct hda_codec *codec, int where_flag)
         // note on OSX the coef get functions returns a status value with read value stored in passed address
         // on linux it seems -1 is an error return
 
-        coef_ret = cs8409_vendor_coef_get_locked(codec, 0x19);
+        coef_ret = cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
 
         //if (coef_ret == -1) error;
 
@@ -844,7 +747,7 @@ static int cs42l83_headphone_sense(struct hda_codec *codec)
         //                   value 0x96 0x80 HP plugged bias 0x16
 
 
-        retval = cs42l83_i2c_read(codec, 0x1b77); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1); // snd_hda
 
         codec_dbg(codec, "cs42l83_headphone_sense - 0x%04x\n", retval);
 
@@ -901,13 +804,13 @@ static void cs_8409_intmike_format_setup_enable(struct hda_codec *codec, int hda
         //if (powered_down) hda_set_node_power_state(codec, 0x22, AC_PWRST_D3);
         if (powered_down) hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
 
-        ret_coef9 = cs8409_vendor_coef_get_locked(codec, 0x0009); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10523
+        ret_coef9 = cs8409_vendor_coef_get_locked(codec, CS8409_DMIC_CFG); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10523
         //new_coef9 = (ret_coef9 | 0x20); // note most of the time it just seems to copy the value because bit 0x20 already set on input
         //                                // only on boot does this get set
         new_coef9 = (ret_coef9 | spec->reg9_intmike_dmic_mo); // note most of the time it just seems to copy the value because bit 0x20 already set on input
                                                               // only on boot does this get set
         codec_dbg(codec, "masked cs_8409_intmike_format_setup_enable coef 0x09 update 0x%04x 0x%04x \n", ret_coef9, new_coef9);
-        cs8409_vendor_coef_set_locked(codec, 0x0009, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10527
+        cs8409_vendor_coef_set_locked(codec, CS8409_DMIC_CFG, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10527
 
         snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000); // 0x02270100
 
@@ -1134,12 +1037,12 @@ static void cs_8409_intmike_stream_on_nid(struct hda_codec *codec)
 
         struct cs8409_spec *spec = codec->spec;
 
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, 0x0082); //   coef read 10544
+        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 10544
 
         new_coef82 = (reg_coef82 | spec->reg82_intmike_dmic_scl);
         codec_dbg(codec, "masked cs_8409_intmike_stream_on_nid coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0082, new_coef82); //   coef write 10548
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 10548
 
 
         snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x04470720
@@ -1175,12 +1078,12 @@ static void cs_8409_intmike_format_setup_disable(struct hda_codec *codec)
 
 
         // AppleHDAWidgetCS8409::configurePinForIO(bool)??
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, 0x0082); //   coef read 12226
+        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 12226
 
         new_coef82 = (reg_coef82 & ~spec->reg82_intmike_dmic_scl);
         codec_dbg(codec, "masked cs_8409_intmike_format_setup_disable coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0082, new_coef82); //   coef write 12230
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 12230
 
 
         snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x04470700
@@ -1217,12 +1120,12 @@ static void cs_8409_linein_format_setup_disable(struct hda_codec *codec)
         snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x02320000
 
 
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, 0x0082); //   coef read 12257
+        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 12257
 
         new_coef82 = (reg_coef82 & ~spec->reg82_linein_dmic_scl);
         codec_dbg(codec, "masked cs_8409_linein_format_setup_disable coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0082, new_coef82); //   coef write 12261
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 12261
 
 
         snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x04570700
@@ -1251,7 +1154,7 @@ static void cs_8409_intmike_stream_conn_off(struct hda_codec *codec)
 
         // this seems to be updating the coef index associated with setConnectionSelect
         // unable to figure where this is coming from currently
-        cs8409_vendor_coef_update(codec, 0x0009, 0x0000, 0x0000); // coef write mask 12168
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000); // coef write mask 12168
 
 }
 
@@ -1275,7 +1178,7 @@ static void cs_8409_linein_stream_conn_off(struct hda_codec *codec)
 
         // this seems to be updating the coef index associated with setConnectionSelect
         // unable to figure where this is coming from currently
-        cs8409_vendor_coef_update(codec, 0x0009, 0x0000, 0x0000); // coef write mask 12183
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000); // coef write mask 12183
         // possible correct mask to use
 
 }
@@ -1370,10 +1273,10 @@ static void cs_8409_setup_TDM_sample_rate(struct hda_codec *codec)
 
         // we need to use proper masked versions here - in particular for register 1 which seems to be some form of enable control
         // for the subsystems and bits 0x7f need to pass thro here
-        cs8409_vendor_coef_update(codec, 0x0001, 0x0380 | 0x0200, 0x0200); // coef write mask 25
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200); // coef write mask 25
 
-        cs8409_vendor_coef_update(codec, 0x0005, 0x0007 | 0x0001, 0x0001); // coef write mask 31
-        cs8409_vendor_coef_update(codec, 0x0004, 0x01ff | 0x08ff, 0x08ff); // coef write mask 37
+        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL3, 0x0007 | 0x0001, 0x0001); // coef write mask 31
+        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL2, 0x01ff | 0x08ff, 0x08ff); // coef write mask 37
 }
 
 static void cs_8409_setup_TDM_proper_amps12(struct hda_codec *codec)
@@ -1388,60 +1291,60 @@ static void cs_8409_setup_TDM_proper_amps12(struct hda_codec *codec)
         // 0x0019 0x0800 = (ASP1.A: TX.LAP = 0, TX.LSZ = 24 bits, TX.LCS = 0)
         // 0x001a 0x0820 = (ASP1.A: TX.RAP = 0, TX.RSZ = 24 bits, TX.RCS = 32)
 
-        cs8409_vendor_coef_get_locked(codec, 0x0019); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 44
-        cs8409_vendor_coef_set_locked(codec, 0x0019, 0x0800); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 48
-        cs8409_vendor_coef_get_locked(codec, 0x001a); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 52
-        cs8409_vendor_coef_set_locked(codec, 0x001a, 0x0820); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 56
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 44
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x0800); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 48
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 52
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x0820); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 56
 
         // codes from windows cs4208_38.inf file
         // 0x0000 0xb000 = PLL2_EN (0x2000) PLL1_EN (0x1000) I2C disabled
         // 0x0004 0x08ff SC_SRCSEL? = PLL1, LCPR = 0xff (0x28FF = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = FFh), 0x2801 = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = 01h))
         // 0x0000 0x9000 = PLL1_EN (0x1000) I2C disabled
 
-        ret_coef0 = cs8409_vendor_coef_get_locked(codec, 0x0000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 60
-        cs8409_vendor_coef_set_locked(codec, 0x0000, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 64
-        cs8409_vendor_coef_get_locked(codec, 0x0004); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 68
-        cs8409_vendor_coef_set_locked(codec, 0x0004, 0x08ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 72
+        ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 60
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 64
+        cs8409_vendor_coef_get_locked(codec, CS8409_ASP1_CLK_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 68
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL2, 0x08ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 72
         // it seems we re-write what we read just above here - if never plugin headphones its 0x9000
         // after headphone plugin its 0xb0000 - even after unplugging headphones!!
-        cs8409_vendor_coef_set_locked(codec, 0x0000, ret_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
 
         // codes from windows cs4208_38.inf file
         // 0x0003 0x8000 = (ASP1: LCHI = 00h)
         // 0x0005 0x0001 = SCDIV = 1:4 (0x005A = (ASP1: MCEN = 0, FSD = 010 (0x40), SCPOL_IN/OUT = 1 (0x10), SCDIV = 1:4))
 
-        cs8409_vendor_coef_set_locked(codec, 0x0003, 0x8000); // coef write mask 80
-        cs8409_vendor_coef_set_locked(codec, 0x0005, 0x0001); // coef write mask 86
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL1, 0x8000); // coef write mask 80
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL3, 0x0001); // coef write mask 86
 
         // codes from windows cs4208_38.inf file
         // 0x0082 0x5401 = ASP1_xxx_EN (0x4000) ASP1_xxx_EN (0x1000) ASP1_xxx_EN (0x400) DMIC1_SCL_EN = 1 (0xFC01 = (ASP1/2_xxx_EN = 1, ASP1/2_MCLK_EN = 0, DMIC1_SCL_EN = 1))
 
-        cs8409_vendor_coef_update(codec, 0x0082, 0x5400, 0x5400); // coef write mask 92
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x5400); // coef write mask 92
 
         // codes from windows cs4208_38.inf file
         // 0x0002 0x0280 = ASP2_BUS_IDLE (0x02) GPIO_I2C (0x0A80 = (ASP1/2_BUS_IDLE = 10, +GPIO_I2C))
 
         // no evidence this is anything other than 0x0280 yet
-        cs8409_vendor_coef_set_locked(codec, 0x0002, 0x0280); // coef write mask 98
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280); // coef write mask 98
 
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 104
+        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 104
 
         new_coef1 = (ret_coef1 & 0xffff) | 0x20;
         codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps12 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 108
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 108
 
 
         tdm_in_use(codec, 1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006b, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 117
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 117
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 121
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 121
 
         new_coef71 = (ret_coef71 & 0xffff) | 0x400f;
         codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps12 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 125
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 125
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 128
 }
@@ -1470,13 +1373,13 @@ static void cs_8409_setup_TDM_amps12(struct hda_codec *codec, int setrate, int n
         }
 
 
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); //   coef read 16
+        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 16
 
         new_coef1 = (ret_coef1 & 0xffff); // not clear what this is setting - no difference between read and write
                                           // however if used in different places the actual value may be different
         codec_dbg(codec, "masked cs_8409_setup_TDM_amps12 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); //   coef write 20
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 20
 
         if (setrate)
                 cs_8409_setup_TDM_sample_rate(codec);
@@ -1500,53 +1403,50 @@ static void play_setup_TDM_amps12(struct hda_codec *codec, int setrate)
 
 
 static void cs_8409_setup_amp_max(struct hda_codec *codec, int amp_address, int amp_volume, int channel);
-
 static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, int amp_address, int amp_volume, int channel);
-
 static void cs_8409_setup_amp_tas576(struct hda_codec *codec, int amp_address, int amp_volume, int channel, int amp_enable);
 
+static void cs_8409_setup_amp_pair(struct hda_codec *codec, int pair_idx, int amps_enable)
+{
+	struct cs8409_spec *spec = codec->spec;
+	const struct cs8409_apple_model *model = spec->apple_model;
+	u8 addr0, addr1;
+	int ch0 = pair_idx;
+	int ch1 = pair_idx + 2;
+
+	if (!model)
+		return;
+
+	addr0 = model->amp_addrs[pair_idx * 2];
+	addr1 = model->amp_addrs[pair_idx * 2 + 1];
+
+	switch (model->amp_type) {
+	case CS8409_APPLE_AMP_MAX98706:
+		cs_8409_setup_amp_max(codec, addr0, 0x01, ch0);
+		cs_8409_setup_amp_max(codec, addr1, 0x01, ch1);
+		break;
+	case CS8409_APPLE_AMP_SSM3515:
+		cs_8409_setup_amp_ssm3(codec, addr0, 0x48, ch0);
+		cs_8409_setup_amp_ssm3(codec, addr1, 0x48, ch1);
+		break;
+	case CS8409_APPLE_AMP_TAS5764: {
+		unsigned int vol = spec->spk_mute[pair_idx] ? 0x00 : spec->spk_vol[pair_idx];
+
+		cs_8409_setup_amp_tas576(codec, addr0, vol, ch0, amps_enable);
+		cs_8409_setup_amp_tas576(codec, addr1, vol, ch1, amps_enable);
+		break;
+	}
+	}
+}
 
 static void cs_8409_setup_amps12(struct hda_codec *codec, int amps_enable)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
-                // use reduced volume - from 0x01 to 0x30 - now passing as argument
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_max(codec, 0x64, 0x01, 0x00);
-                cs_8409_setup_amp_max(codec, 0x62, 0x01, 0x02);
-                // use reduced volume - from 0x01 to 0x30 - now passing as argument
-                // original mapping:
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                // use reduced volume - from 0x01 to 0x30 - now passing as argument
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_ssm3(codec, 0x28, 0x48, 0x00);
-                cs_8409_setup_amp_ssm3(codec, 0x2a, 0x48, 0x02);
-                // use reduced volume - from 0x48 to 0x80 - same reduction as for MAXs -24dB
-                // original mapping:
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                struct cs8409_spec *spec = codec->spec;
-                unsigned int vol = spec->spk_mute[0] ? 0x00 : spec->spk_vol[0];
-                // NOTE that the TAS57642 amps setup during boot seems to skip the actual speaker power on
-                //      hence the addition of the amps_enable parameter
-                // use reduced volume - from 0xcf to 0x9f - same reduction as for MAXs -24dB (0.5dB steps)
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_tas576(codec, 0xd8, vol, 0x00, amps_enable);
-                cs_8409_setup_amp_tas576(codec, 0xda, vol, 0x02, amps_enable);
-                // use reduced volume - from 0xcf to 0x9f - same reduction as for MAXs -24dB (0.5dB steps)
-                // original mapping:
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
+	cs_8409_setup_amp_pair(codec, 0, amps_enable);
 }
 
 static void play_setup_amps12(struct hda_codec *codec)
 {
-        cs_8409_setup_amps12(codec, 1);
+	cs_8409_setup_amps12(codec, 1);
 }
 
 
@@ -1559,10 +1459,10 @@ static void cs_8409_setup_TDM_proper_amps34(struct hda_codec *codec)
         // 0x001b 0x0840 = (ASP1.B: TX.LAP = 0, TX.LSZ = 24 bits, TX.LCS = 64)
         // 0x001c 0x0860 = (ASP1.B: TX.RAP = 0, TX.RSZ = 24 bits, TX.RCS = 96)
 
-        cs8409_vendor_coef_get_locked(codec, 0x001b); //   coef read 1407
-        cs8409_vendor_coef_set_locked(codec, 0x001b, 0x0840); //   coef write 1411
-        cs8409_vendor_coef_get_locked(codec, 0x001c); //   coef read 1415
-        cs8409_vendor_coef_set_locked(codec, 0x001c, 0x0860); //   coef write 1419
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1); //   coef read 1407
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x0840); //   coef write 1411
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2); //   coef read 1415
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x0860); //   coef write 1419
 
         // the following actually reads from 0x19 to 0x57 in a loop if the snd_hda_coef_item returns 0 till the read value
         // does not have the word sign bit set (ie 0x8000) or finish all 0x57
@@ -1570,14 +1470,14 @@ static void cs_8409_setup_TDM_proper_amps34(struct hda_codec *codec)
 
         tdm_in_use(codec, 2);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006b, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1428
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1428
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 1432
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 1432
 
         new_coef71 = (ret_coef71 & 0xffff) | 0x400f;
         codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps34 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1436
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1436
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 1439
 
@@ -1631,45 +1531,12 @@ static void play_setup_TDM_amps34(struct hda_codec *codec)
 
 static void cs_8409_setup_amps34(struct hda_codec *codec, int amps_enable)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
-                // use reduced volume - from 0x01 to 0x30 - now passing as argument
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_max(codec, 0x74, 0x01, 0x01);
-                cs_8409_setup_amp_max(codec, 0x72, 0x01, 0x03);
-                // use reduced volume - from 0x01 to 0x30 - now passing as argument
-                // original mapping:
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                // use reduced volume - from 0x48 to 0x80 - same reduction as for MAXs -24dB
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_ssm3(codec, 0x2c, 0x48, 0x01);
-                cs_8409_setup_amp_ssm3(codec, 0x2e, 0x48, 0x03);
-                // use reduced volume - from 0x48 to 0x80 - same reduction as for MAXs -24dB
-                // original mapping:
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                struct cs8409_spec *spec = codec->spec;
-                unsigned int vol = spec->spk_mute[1] ? 0x00 : spec->spk_vol[1];
-                // NOTE that the TAS57642 amps setup during boot seems to skip the actual speaker power on
-                //      hence the addition of the amps_enable parameter
-                // use reduced volume - from 0x48 to 0x80 - same reduction as for MAXs -24dB
-                // change channel mapping - make a standard left/right pair
-                // so 1st 2 channels are tweeters, 2nd 2 channels are woofers
-                cs_8409_setup_amp_tas576(codec, 0xdc, vol, 0x01, amps_enable);
-                cs_8409_setup_amp_tas576(codec, 0xde, vol, 0x03, amps_enable);
-                // use reduced volume - from 0xcf to 0x9f - same reduction as for MAXs -24dB (0.5dB steps)
-                // original mapping:
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
+	cs_8409_setup_amp_pair(codec, 1, amps_enable);
 }
 
 static void play_setup_amps34(struct hda_codec *codec)
 {
-        cs_8409_setup_amps34(codec, 1);
+	cs_8409_setup_amps34(codec, 1);
 }
 
 static void cs_8409_sync_converters_on(struct hda_codec *codec, int nullformat)
@@ -1692,12 +1559,12 @@ static void cs_8409_sync_converters_on(struct hda_codec *codec, int nullformat)
         conv2 = snd_hda_codec_read(codec, 0x02, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0017, 0x0001); // coef write mask 2716
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0001); // coef write mask 2716
 
         conv3 = snd_hda_codec_read(codec, 0x03, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0017, 0x0003); // coef write mask 2724
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0003); // coef write mask 2724
 
         // and reset back to normal channel mapping
 
@@ -1722,99 +1589,75 @@ static void play_sync_converters_on(struct hda_codec *codec)
 }
 
 
+static const struct cs8409_i2c_param max98706_pre_setup_seq[] = {
+        { MAX98706_SW_RESET, 0x0001 },
+        { MAX98706_PCM_MODE, 0x0008 },
+        { MAX98706_PCM_CFG, 0x00e4 },
+};
+
+static const struct cs8409_i2c_param max98706_mid_setup_seq[] = {
+        { MAX98706_SPK_GAIN, 0x0005 },
+        { MAX98706_REG_4A, 0x0021 },
+        { MAX98706_REG_4D, 0x0007 },
+        { MAX98706_REG_55, 0x0034 },
+};
+
+static const struct cs8409_i2c_param max98706_post_setup_seq[] = {
+        { MAX98706_PCM_CLK, 0x0007 },
+        { MAX98706_REG_09, 0x003f },
+        { MAX98706_REG_0A, 0x007f },
+        { MAX98706_REG_0F, 0x000e },
+        { MAX98706_GLOBAL_EN, 0x0001 },
+};
+
 static void cs_8409_setup_amp_max(struct hda_codec *codec, int amp_address, int amp_volume, int channel)
 {
-
-        // NOTA BENE - reduced volume from 0x01 to 0x30 - seems to fit with linux levels much better
-        // this is semi arbitrary - just hears about OK - not based on rational analysis of amp gains
-
-
-        // HPFDCBlocker new as of June 2019
-
-
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x001c, 0x0001); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0010, 0x0008); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0014, 0x00e4); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0015, (1<<channel)); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0016, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0018, channel); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0019, 0x0000); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x002d, amp_volume); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x002e, 0x0005); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x004a, 0x0021); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x004d, 0x0007); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0055, 0x0034); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0011); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0011, 0x0007); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0009, 0x003f); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x000a, 0x007f); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x000f, 0x000e); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0050, 0x0001); // snd_hda
-
+        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_pre_setup_seq,
+                                     ARRAY_SIZE(max98706_pre_setup_seq));
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_EN, 1 << channel);
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_EN, 0x0000);
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_SRC, channel);
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_SRC, 0x0000);
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_SPK_VOL, amp_volume);
+        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_mid_setup_seq,
+                                     ARRAY_SIZE(max98706_mid_setup_seq));
+        cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_PCM_CLK);
+        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_post_setup_seq,
+                                     ARRAY_SIZE(max98706_post_setup_seq));
 }
 
 static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, int amp_address, int amp_volume, int channel)
 {
-
-
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0005, channel); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0001, 0x0011); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0003, amp_volume); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0004, 0x0051); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0002); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0002, 0x0032); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0002); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0002, 0x0032); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0000, 0x0000); // snd_hda
-
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL2, channel);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_GEC_CTRL, 0x0011);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_VOL, amp_volume);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL1, 0x0051);
+        cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0000);
 }
 
 static void cs_8409_setup_amp_tas576(struct hda_codec *codec, int amp_address, int amp_volume, int channel, int amp_enable)
 {
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_VOL_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_VOL_CTRL, 0x0080 | channel);
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL, 0x0055);
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_FAULT_CFG);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_FAULT_CFG, 0x0018);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_CH_VOL, amp_volume);
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_REG_13);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_REG_13, 0x0000);
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
 
-        // this data from the TAS5760md spec sheet (closest one I can find)
-        // there are a number of inconsistencies
-        // first - the MAX/SSM amps are mono amps but the TAS5760md seems to be a stereo amp
-        // (there is a PBTL mode which can use both amps to drive a single speaker which
-        //  may be whats going on - now this can be set in hardware but its does not appear to be done in software)
-        // - note that the HDA node setup seems to be 4 channel audio as 2 left channels (node 0x02) and 2 right channels (0x03)
-        // hence 4 mono amps required
-        // some regs seem valid - others not
-	// reg 0x01 does seem to be the power control and is used to enable/disable the amps and values are consistent
-	// reg 0x04 is labelled the Left Volume but there are no reg 0x05 Right Volume setup calls at all
-        // reg 0x03 is labelled Volume Control and the Fade may be right
-        // but the low order mute bits dont make sense - simply seems to index the amps ie 0,1,2,3
-        // - which according to tas5760 docs would be no mute, mute left, mute right, mute all
-        // what makes more sense is that its indexing the individual channels of the 4 channel TDM stream
-        // so yes I think this is being used in PBTL mode to drive a single speaker with reg 0x04 being
-        // the volume control and reg 0x03 low order bits determining which channel to use
-
-        // NOTE that the TAS57642 amps setup during boot seems to skip the actual speaker power on
-        //      hence the addition of the amp_enable parameter
-
-
-        // here we have read/write pairs suggesting this is done as masked i2c writes
-        // but we have no idea what the masks are
-
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0002); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0002, 0x0044); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0003); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0003, 0x0080|channel); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0006); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0006, 0x0055); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0008); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0008, 0x0018); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0004, amp_volume); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0013); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0013, 0x0000); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0002); // snd_hda
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0002, 0x0044); // snd_hda
-
-
-        if (amp_enable)
-        {
-                cs8409_i2c_read_unpaged(codec, amp_address, 0x0001); // snd_hda
-                cs8409_i2c_write_unpaged(codec, amp_address, 0x0001, 0x00fd); // snd_hda
+        if (amp_enable) {
+                cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_POWER_CTRL);
+                cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_POWER_CTRL, 0x00fd);
         }
 }
 
@@ -1839,17 +1682,17 @@ static void cs_8409_sync_converters_off(struct hda_codec *codec, int nullformat)
         conv2 = snd_hda_codec_read(codec, 0x02, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0017, 0x0002); // coef write mask 6
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0002); // coef write mask 6
 
         conv3 = snd_hda_codec_read(codec, 0x03, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0017, 0x0000); // coef write mask 14
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000); // coef write mask 14
 
-        cs8409_vendor_coef_get_locked(codec, 0x0017); //   coef read 20
-        cs8409_vendor_coef_get_locked(codec, 0x0018); //   coef read 24
+        cs8409_vendor_coef_get_locked(codec, ASP1_SYNC_CTRL); //   coef read 20
+        cs8409_vendor_coef_get_locked(codec, ASP2_SYNC_CTRL); //   coef read 24
 
-        cs8409_vendor_coef_set_locked(codec, 0x0001, 0x0220); // coef write mask 28
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0220); // coef write mask 28
 
         // and reset back to normal channel mapping
 
@@ -1875,32 +1718,40 @@ static void playstop_sync_converters_off(struct hda_codec *codec)
 
 
 static void cs_8409_disable_amp_max(struct hda_codec *codec, int amp_address);
-
 static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, int amp_address);
+static void cs_8409_disable_amp_tas576(struct hda_codec *codec, u8 amp_address);
 
+static void cs_8409_disable_amp_pair(struct hda_codec *codec, int pair_idx)
+{
+	struct cs8409_spec *spec = codec->spec;
+	const struct cs8409_apple_model *model = spec->apple_model;
+	u8 addr0, addr1;
 
-static void cs_8409_disable_amp_tas576_amp0(struct hda_codec *codec);
-static void cs_8409_disable_amp_tas576_amp1(struct hda_codec *codec);
-static void cs_8409_disable_amp_tas576_amp2(struct hda_codec *codec);
-static void cs_8409_disable_amp_tas576_amp3(struct hda_codec *codec);
+	if (!model)
+		return;
+
+	addr0 = model->amp_addrs[pair_idx * 2];
+	addr1 = model->amp_addrs[pair_idx * 2 + 1];
+
+	switch (model->amp_type) {
+	case CS8409_APPLE_AMP_MAX98706:
+		cs_8409_disable_amp_max(codec, addr0);
+		cs_8409_disable_amp_max(codec, addr1);
+		break;
+	case CS8409_APPLE_AMP_SSM3515:
+		cs_8409_disable_amp_ssm3(codec, addr0);
+		cs_8409_disable_amp_ssm3(codec, addr1);
+		break;
+	case CS8409_APPLE_AMP_TAS5764:
+		cs_8409_disable_amp_tas576(codec, addr0);
+		cs_8409_disable_amp_tas576(codec, addr1);
+		break;
+	}
+}
 
 static void cs_8409_disable_amps12(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
-                cs_8409_disable_amp_max(codec, 0x64);
-                cs_8409_disable_amp_max(codec, 0x62);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                cs_8409_disable_amp_ssm3(codec, 0x28);
-                cs_8409_disable_amp_ssm3(codec, 0x2a);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                cs_8409_disable_amp_tas576_amp0(codec);
-                cs_8409_disable_amp_tas576_amp1(codec);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
+	cs_8409_disable_amp_pair(codec, 0);
 }
 
 static void playstop_disable_amps12(struct hda_codec *codec)
@@ -1915,22 +1766,22 @@ static void cs_8409_disable_TDM_proper_amps12(struct hda_codec *codec)
 
         // this seems to be setup for node 0x02 chain - which seems to use node 0x24 and amps 0x64 and 0x62 (or 0x28 and 0x2a)
 
-        cs8409_vendor_coef_get_locked(codec, 0x0019); //   coef read 341
-        cs8409_vendor_coef_set_locked(codec, 0x0019, 0x8800); //   coef write 345
-        cs8409_vendor_coef_get_locked(codec, 0x001a); //   coef read 349
-        cs8409_vendor_coef_set_locked(codec, 0x001a, 0x8820); //   coef write 353
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1); //   coef read 341
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8800); //   coef write 345
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2); //   coef read 349
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x8820); //   coef write 353
 
 
         tdm_in_use(codec, 30);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006b, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 370
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 370
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 374
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 374
 
         new_coef71 = (ret_coef71 & 0xffff);
         codec_dbg(codec, "masked cs_8409_disable_TDM_proper_amps12 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 378
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 378
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 381
 }
@@ -1966,21 +1817,7 @@ static void playstop_disable_TDM_amps12(struct hda_codec *codec)
 
 static void cs_8409_disable_amps34(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
-                cs_8409_disable_amp_max(codec, 0x74);
-                cs_8409_disable_amp_max(codec, 0x72);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                cs_8409_disable_amp_ssm3(codec, 0x2c);
-                cs_8409_disable_amp_ssm3(codec, 0x2e);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                cs_8409_disable_amp_tas576_amp2(codec);
-                cs_8409_disable_amp_tas576_amp3(codec);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
+	cs_8409_disable_amp_pair(codec, 1);
 }
 
 static void playstop_disable_amps34(struct hda_codec *codec)
@@ -1995,21 +1832,21 @@ static void cs_8409_disable_TDM_proper_amps34(struct hda_codec *codec)
         int new_coef1 = 0;
 
         // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_get_locked(codec, 0x001b); //   coef read 694
-        cs8409_vendor_coef_set_locked(codec, 0x001b, 0x8840); //   coef write 698
-        cs8409_vendor_coef_get_locked(codec, 0x001c); //   coef read 702
-        cs8409_vendor_coef_set_locked(codec, 0x001c, 0x8860); //   coef write 706
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1); //   coef read 694
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x8840); //   coef write 698
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2); //   coef read 702
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x8860); //   coef write 706
 
         // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_update(codec, 0x0082, 0x5400 | 0x0000, 0x0000); // coef write mask 710
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400 | 0x0000, 0x0000); // coef write mask 710
 
         // AppleHDATDMBusManagerCS8409::disableTDMPath
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); //   coef read 716
+        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 716
 
         new_coef1 = (ret_coef1 & 0xffdf); // clear out 0x20 bit
         codec_dbg(codec, "masked cs_8409_disable_TDM_proper_amps34 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); //   coef write 720
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 720
 
         // AppleHDATDMBusManagerCS8409::setupTDMPath or disableTDMPath calls AppleHDATDMBusManagerCS8409::configureTDMUR
         // AppleHDATDMBusManagerCS8409::configureTDMUR only place calls this
@@ -2022,7 +1859,7 @@ static void cs_8409_disable_TDM_proper_amps34(struct hda_codec *codec)
         tdm_in_use(codec, 40);
 
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, 0x0000); //   coef write 977
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000); //   coef write 977
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00000000);
 
@@ -2059,61 +1896,22 @@ static void playstop_disable_TDM_amps34(struct hda_codec *codec)
 
 static void cs_8409_disable_amp_max(struct hda_codec *codec, int amp_address)
 {
-
         // interrupt read/state read new as of June 2019
-
-
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0050, 0x0000); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0003); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x0004); // snd_hda
-        cs8409_i2c_read_unpaged(codec, amp_address, 0x000c); // snd_hda
-
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_GLOBAL_EN, 0x0000);
+        cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATUS);
+        cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATE);
+        cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_CLEAR);
 }
-
 
 static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, int amp_address)
 {
-
-
-        cs8409_i2c_write_unpaged(codec, amp_address, 0x0000, 0x0001); // snd_hda
-
+        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0001);
 }
 
-
-static void cs_8409_disable_amp_tas576_amp0(struct hda_codec *codec)
+static void cs_8409_disable_amp_tas576(struct hda_codec *codec, u8 amp_address)
 {
-
-
-        cs8409_i2c_read_unpaged(codec, 0xd8, 0x0001); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xd8, 0x0001, 0x00fc); // snd_hda
-
-}
-
-static void cs_8409_disable_amp_tas576_amp1(struct hda_codec *codec)
-{
-
-
-        cs8409_i2c_read_unpaged(codec, 0xda, 0x0001); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xda, 0x0001, 0x00fc); // snd_hda
-
-}
-
-static void cs_8409_disable_amp_tas576_amp2(struct hda_codec *codec)
-{
-
-
-        cs8409_i2c_read_unpaged(codec, 0xdc, 0x0001); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xdc, 0x0001, 0x00fc); // snd_hda
-
-}
-
-static void cs_8409_disable_amp_tas576_amp3(struct hda_codec *codec)
-{
-
-
-        cs8409_i2c_read_unpaged(codec, 0xde, 0x0001); // snd_hda
-        cs8409_i2c_write_unpaged(codec, 0xde, 0x0001, 0x00fc); // snd_hda
-
+        cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_POWER_CTRL);
+        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_POWER_CTRL, 0x00fc);
 }
 
 
@@ -2171,19 +1969,15 @@ static void cs_8409_headcapture_real(struct hda_codec *codec);
 static int cs_8409_boot_setup_real(struct hda_codec *codec)
 {
         int headset_on_boot = 0, retval;
-
         struct cs8409_spec *spec = codec->spec;
+        const struct cs8409_apple_model *model = spec->apple_model;
 
+        if (!model)
+                return -ENODEV;
 
         codec_dbg(codec, "command cs_8409_boot_setup_real start\n");
 
-
         setup_reset_and_clear(codec);
-
-        // read parameters from all nodes - excluding VirtualWidgets
-
-        // the loop over node counts calls AppleHDAWidgetFactory::createAppleHDAWidget(DevIdStruct*)
-        // which Im assuming calls the initForNodeID functions
 
         init_read_all_nodes(codec);
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
@@ -2191,100 +1985,32 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
         init_for_node_vendor(codec);
 
-        // this is determineSpeakerID
-        // this does not make sense - this just checks GPIO pin(s)??
-
         determine_speaker_id(codec);
-
-
-        // why is this commented??
-        //setup_jack_pin_config(codec);
 
         enable_i2c(codec);
 
-        if (codec->core.subsystem_id == 0x106b3900) {
-                enable_GPIforUR(codec, 0x5);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                enable_GPIforUR(codec, 0xd);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                enable_GPIforUR(codec, 0xd);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
-
+        enable_GPIforUR(codec, model->gpio_ur_mask);
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
 
-
-        if (codec->core.subsystem_id == 0x106b3900) {
-                cs42l83_external_control_GPIO(codec, 0x7);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                cs42l83_external_control_GPIO(codec, 0xf);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                cs42l83_external_control_GPIO(codec, 0xf);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
-
-        // we have confirmed that the disabling all the cs42l83 setup does not affect the amps
+        cs42l83_external_control_GPIO(codec, model->cs42l83_reset_mask);
 
         cs42l83_reset(codec);
 
-
-        if (codec->core.subsystem_id == 0x106b3900) {
-                cs42l83_external_control_GPIO(codec, 0x7);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                cs42l83_external_control_GPIO(codec, 0xf);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                cs42l83_external_control_GPIO(codec, 0xf);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
+        cs42l83_external_control_GPIO(codec, model->cs42l83_reset_mask);
 
         cs42l83_device_id(codec);
 
         cs42l83_inithw(codec);
 
-
-        if (codec->core.subsystem_id == 0x106b3900) {
-                //setup_amps_reset(codec);
-                setup_amps_reset_i2c_max(codec);
-        }
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-                //setup_amps_reset_i2c_ssm3
-                setup_amps_reset_i2c_ssm3(codec);
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-                //setup_amps_reset(codec);
-                setup_amps_reset_i2c_tas576(codec);
-        }
-        else {
-                dev_warn(hda_codec_dev(codec), "UNKNOWN subsystem id 0x%08x",codec->core.subsystem_id);
-        }
-
-
-        //read_gpio_status(codec);
+        setup_amps_reset(codec);
 
         retval = read_gpio_status_check(codec);
 
-
         cs42l83_mic_detect(codec);
 
-        // apparently the imacs use an inverted circuit for physical sensing of jack being plugged in
-        if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00)
-                cs42l83_tip_sense(codec, 1);
-        else
-                cs42l83_tip_sense(codec, 0);
+        cs42l83_tip_sense(codec, model->tip_sense_invert);
 
         cs42l83_plugin_interrupt_setup(codec);
 
@@ -3327,29 +3053,13 @@ static int cs42l83_read_status_and_clear_interrupt(struct hda_codec *codec)
 
         // note that these functions contain power on/power off calls
 
-        retval_det1 = cs42l83_i2c_read(codec, 0x1b7b); // snd_hda
+        retval_det1 = cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS); // snd_hda
 
-        retval_det2 = cs42l83_i2c_read(codec, 0x1b7c); // snd_hda
+        retval_det2 = cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
 
-        retval_cdc = cs42l83_i2c_read(codec, 0x1308); // snd_hda
+        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_STATUS); // snd_hda
 
-        cs42l83_i2c_read(codec, 0x1301); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x1302); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x1303); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x1304); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x1305); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x130b); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x130d); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x130e); // snd_hda
-
-        cs42l83_i2c_read(codec, 0x130f); // snd_hda
+        cs42l83_clear_irq_status_regs(codec, false);
 
 
         codec_dbg(codec, "cs42l83_read_status_and_clear_interrupt end\n");
@@ -3390,11 +3100,11 @@ static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec)
         codec_dbg(codec, "cs42l83_disambiguate_ur_from_int start\n");
 
 
-        retval_det1 = cs42l83_i2c_read(codec, 0x1b79); // snd_hda
+        retval_det1 = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK); // snd_hda
 
-        retval_det2 = cs42l83_i2c_read(codec, 0x1b7a); // snd_hda
+        retval_det2 = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
 
-        retval_cdc = cs42l83_i2c_read(codec, 0x131b); // snd_hda
+        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
 
         codec_dbg(codec, "cs42l83_disambiguate_ur_from_int end\n");
 
@@ -3446,12 +3156,12 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
                 // power setup for codec (0x01) and output (0x80)
 
                 // this converts 0xfe to 0x7e (or 0x96 to 0x16)
-                cs42l83_i2c_update_bits(codec, 0x1101, 0x81, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x81, 0x0); // snd_hda
 
                 loopcnt = 0;
                 while (loopcnt < 0x14)
                 {
-                        retval = cs42l83_i2c_read(codec, 0x130b); // snd_hda
+                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS); // snd_hda
                         if (retval >= 0 && (retval & 0x1) == 0x1)
                                 break;
                         loopcnt++;
@@ -3461,7 +3171,7 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
                 // power setup for ADC (0x04)
 
                 // this converts 0x7e to 0x7a (or 0x16 to 0x12)
-                cs42l83_i2c_update_bits(codec, 0x1101, 0x04, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x04, 0x0); // snd_hda
         }
         else
         {
@@ -3469,12 +3179,12 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 
 
                 // this converts 0xfe to 0x9e
-                cs42l83_i2c_update_bits(codec, 0x1101, 0x61, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x61, 0x0); // snd_hda
 
                 loopcnt = 0;
                 while (loopcnt < 0x14)
                 {
-                        retval = cs42l83_i2c_read(codec, 0x130b); // snd_hda
+                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS); // snd_hda
                         if (retval >= 0 && (retval & 0x4) == 0x4)
                                 break;
                         loopcnt++;
@@ -3485,7 +3195,7 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 
 
                 // this converts 0x9e to 0x96
-                cs42l83_i2c_update_bits(codec, 0x1101, 0x08, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x08, 0x0); // snd_hda
 
         }
 
@@ -3499,10 +3209,10 @@ static void cs42l83_headset_amp_setup_TDM_sample_rate(struct hda_codec *codec)
         // we need to use proper masked versions here - in particular for register 1 which seems to be enabling the Audio Serial Port
         // for the subsystems and bits 0x7f need to pass thro here
 
-        cs8409_vendor_coef_update(codec, 0x0001, 0x0380 | 0x0200, 0x0200); // coef write mask 25
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200); // coef write mask 25
 
-        cs8409_vendor_coef_update(codec, 0x0008, 0x0007 | 0x0042, 0x0042); // coef write mask 3898
-        cs8409_vendor_coef_update(codec, 0x0007, 0x01ff | 0x10ff, 0x10ff); // coef write mask 3904
+        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL3, 0x0007 | 0x0042, 0x0042); // coef write mask 3898
+        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL2, 0x01ff | 0x10ff, 0x10ff); // coef write mask 3904
 
 }
 
@@ -3518,62 +3228,62 @@ static void cs42l83_headset_amp_setup_TDM_proper(struct hda_codec *codec, int fu
 
         if (full)
         {
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); //   coef read 3810
+                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 3810
                 new_coef1 = (ret_coef1 & 0xffff); // not clear what this is setting - no difference between read and write so far
                                         // however if used in different places the actual value may be different
                 codec_dbg(codec, "masked cs42l83_headset_amp_setup_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-                cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); //   coef write 3814
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 3814
         }
 
-        cs8409_vendor_coef_set_locked(codec, 0x0015, 0xaaaa); // coef write mask 3819
-        cs8409_vendor_coef_set_locked(codec, 0x0014, 0x0100); // coef write mask 3825
+        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_RATE1, 0xaaaa); // coef write mask 3819
+        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_NULL_INS_RMV, 0x0100); // coef write mask 3825
 
-        cs8409_vendor_coef_get_locked(codec, 0x0029); //   coef read 3832
-        cs8409_vendor_coef_set_locked(codec, 0x0029, 0x0800); //   coef write 3836
-        cs8409_vendor_coef_get_locked(codec, 0x002a); //   coef read 3840
-        cs8409_vendor_coef_set_locked(codec, 0x002a, 0x0820); //   coef write 3844
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1); //   coef read 3832
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x0800); //   coef write 3836
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2); //   coef read 3840
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x0820); //   coef write 3844
 
         if (full)
         {
-                ret_coef0 = cs8409_vendor_coef_get_locked(codec, 0x0000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3848
-                cs8409_vendor_coef_set_locked(codec, 0x0000, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3852
-                cs8409_vendor_coef_get_locked(codec, 0x0007); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3856
-                cs8409_vendor_coef_set_locked(codec, 0x0007, 0x10ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3860
-                cs8409_vendor_coef_set_locked(codec, 0x0000, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3864
+                ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3848
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3852
+                cs8409_vendor_coef_get_locked(codec, CS8409_ASP2_CLK_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3856
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL2, 0x10ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3860
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3864
                 // NOTA BENE - here we update from 0x9000 to 0xb000 - which is then never removed - even after unplugging headphones!!
                 new_coef0 = ret_coef0 | 0x2000;
-                cs8409_vendor_coef_set_locked(codec, 0x0000, new_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, new_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
 
-                cs8409_vendor_coef_set_locked(codec, 0x0006, 0x8000); // coef write mask 3868
-                cs8409_vendor_coef_set_locked(codec, 0x0008, 0x0040); // coef write mask 3874
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL1, 0x8000); // coef write mask 3868
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL3, 0x0040); // coef write mask 3874
 
-                cs8409_vendor_coef_update(codec, 0x0082, 0xa800, 0xa800); // coef write mask 3880
+                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0xa800); // coef write mask 3880
 
-                cs8409_vendor_coef_set_locked(codec, 0x0002, 0x0280); // coef write mask 3886
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280); // coef write mask 3886
 
                 cs42l83_headset_amp_setup_TDM_sample_rate(codec);
 
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); //   coef read 3910
+                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 3910
 
                 new_coef1 = (ret_coef1 & 0xffff) | 0x40;
                 codec_dbg(codec, "masked cs42l83_headset_amp_setup_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-                cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); //   coef write 3914
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 3914
         }
 
 
         tdm_in_use(codec, 1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3987
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3987
 
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 3991
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 3991
 
         new_coef71 = (ret_coef71 & 0xffff) | 0x800f;
         codec_dbg(codec, "masked play_setup_TDM_proper_full_headphone coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3995
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3995
 
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 3998
@@ -3612,23 +3322,23 @@ static void cs_8409_headset_amp_disable_TDM_proper(struct hda_codec *codec, int 
         int new_coef71 = 0;
 
         // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_get_locked(codec, 0x0029); //   coef read 2411
-        cs8409_vendor_coef_set_locked(codec, 0x0029, 0x8800); //   coef write 2415
-        cs8409_vendor_coef_get_locked(codec, 0x002a); //   coef read 2419
-        cs8409_vendor_coef_set_locked(codec, 0x002a, 0x8820); //   coef write 2423
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1); //   coef read 2411
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x8800); //   coef write 2415
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2); //   coef read 2419
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x8820); //   coef write 2423
 
         if (full)
         {
                 // AppleHDATDMBusManagerCS8409::disableTDMPath
-                cs8409_vendor_coef_update(codec, 0x0082, 0xa800 | 0x0000, 0x0000); // coef write mask 2185
+                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800 | 0x0000, 0x0000); // coef write mask 2185
 
                 // AppleHDATDMBusManagerCS8409::disableTDMPath
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 2191
+                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 2191
 
                 new_coef1 = (ret_coef1 & 0xffbf); // clear our 0x40 bit
                 codec_dbg(codec, "masked cs42l83_headset_amp_disable_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-                cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 2195
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 2195
         }
 
 
@@ -3636,21 +3346,21 @@ static void cs_8409_headset_amp_disable_TDM_proper(struct hda_codec *codec, int 
 
         if (full)
         {
-                cs8409_vendor_coef_set_locked(codec, 0x0071, 0x0000); //   coef write 2452
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000); //   coef write 2452
 
                 snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00000000);
         }
         else
         {
 
-                cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2624
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2624
 
-                ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 2628
+                ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 2628
 
                 new_coef71 = (ret_coef71 & 0xffff); // why doesnt this really disable this here??
                 codec_dbg(codec, "masked cs42l83_headset_amp_disable_TDM_proper coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-                cs8409_vendor_coef_set_locked(codec, 0x0071, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2632
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2632
 
                 snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 2635
 
@@ -3701,25 +3411,25 @@ static void cs42l83_headset_mike_format_setup_enable(struct hda_codec *codec, in
                         cs_8409_really_update_stream_format(codec, 0x1a, 1, 0, 0);
         }
 
-        cs8409_vendor_coef_set_locked(codec, 0x0012, 0xaccc); // coef write mask 12272
-        cs8409_vendor_coef_set_locked(codec, 0x0011, 0x0001); // coef write mask 12278
+        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_RATE1, 0xaccc); // coef write mask 12272
+        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_NULL_INS_RMV, 0x0001); // coef write mask 12278
 
-        cs8409_vendor_coef_get_locked(codec, 0x0049); //   coef read 12285
-        cs8409_vendor_coef_set_locked(codec, 0x0049, 0x0800); //   coef write 12289
-        cs8409_vendor_coef_get_locked(codec, 0x004a); //   coef read 12293
-        cs8409_vendor_coef_set_locked(codec, 0x004a, 0x0820); //   coef write 12297
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 12285
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x0800); //   coef write 12289
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 12293
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x0820); //   coef write 12297
 
 
         tdm_in_use(codec, 201);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12370
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12370
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 12374
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 12374
 
         new_coef71 = (ret_coef71 & 0xffff);
         codec_dbg(codec, "masked cs42l83_headset_mike_format_setup_enable coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12378
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12378
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 12381
 
@@ -3737,22 +3447,22 @@ static void cs42l83_headset_mike_format_setup_disable(struct hda_codec *codec)
         int ret_coef71 = 0;
         int new_coef71 = 0;
 
-        cs8409_vendor_coef_get_locked(codec, 0x0049); //   coef read 13141
-        cs8409_vendor_coef_set_locked(codec, 0x0049, 0x8800); //   coef write 13145
-        cs8409_vendor_coef_get_locked(codec, 0x004a); //   coef read 13149
-        cs8409_vendor_coef_set_locked(codec, 0x004a, 0x8820); //   coef write 13153
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 13141
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800); //   coef write 13145
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 13149
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820); //   coef write 13153
 
 
         tdm_in_use(codec, 202);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13226
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13226
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 13230
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 13230
 
         new_coef71 = (ret_coef71 & 0xffff);
         codec_dbg(codec, "masked cs42l83_headset_mike_format_setup_disable coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13234
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13234
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 13237
 
@@ -3784,36 +3494,36 @@ static void cs42l83_headset_amp_disable_and_mike_disable_TDM_proper(struct hda_c
         int ret_coef71 = 0;
         int new_coef71 = 0;
 
-        cs8409_vendor_coef_get_locked(codec, 0x0049); //   coef read 10459
-        cs8409_vendor_coef_set_locked(codec, 0x0049, 0x8800); //   coef write 10463
-        cs8409_vendor_coef_get_locked(codec, 0x004a); //   coef read 10467
-        cs8409_vendor_coef_set_locked(codec, 0x004a, 0x8820); //   coef write 10471
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 10459
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800); //   coef write 10463
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 10467
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820); //   coef write 10471
 
         // this section is actually disabling the headset amp TDM setup
 
-        cs8409_vendor_coef_update(codec, 0x0082, 0xa800 | 0x0000, 0x0000); // coef write mask 10475
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800 | 0x0000, 0x0000); // coef write mask 10475
 
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, 0x0001); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 10481
+        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 10481
 
         new_coef1 = (ret_coef1 & 0xffbf);
         codec_dbg(codec, "masked cs42l83_headset_amp_disable_and_mike_disable_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0001, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 10485
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 10485
 
         // end of section disabling the headset amp TDM setup
 
 
         tdm_in_use(codec, 401);
 
-        cs8409_vendor_coef_set_locked(codec, 0x006c, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10494
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10494
 
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, 0x0071); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 10498
+        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 10498
 
         new_coef71 = (ret_coef71 & 0xffff); // I dont get this - it doesnt seem to change this at all - but this is for output 0x800f (headphones) or 0x400f (amps)
         codec_dbg(codec, "masked cs42l83_headset_amp_disable_and_mike_disable_TDM_proper coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0071, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10502
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10502
 
 
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 10505
@@ -3871,11 +3581,11 @@ static void cs_8409_linein_format_setup_enable(struct hda_codec *codec)
         hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
 
 
-        ret_coef9 = cs8409_vendor_coef_get_locked(codec, 0x0009); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10563
+        ret_coef9 = cs8409_vendor_coef_get_locked(codec, CS8409_DMIC_CFG); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10563
         //new_coef9 = ret_coef9 | 0x80; // I dont get this bit set - see above
         new_coef9 = ret_coef9 | spec->reg9_linein_dmic_mo; // I dont get this bit set - see above
         codec_dbg(codec, "masked cs_8409_linein_format_setup_enable coef 0x09 update 0x%04x 0x%04x \n", ret_coef9, new_coef9);
-        cs8409_vendor_coef_set_locked(codec, 0x0009, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10567
+        cs8409_vendor_coef_set_locked(codec, CS8409_DMIC_CFG, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10567
         snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000); // 0x02370100
 
 }
@@ -3887,12 +3597,12 @@ static void cs_8409_linein_stream_on_nid(struct hda_codec *codec)
 
         struct cs8409_spec *spec = codec->spec;
 
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, 0x0082); //   coef read 10584
+        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 10584
 
         new_coef82 = (reg_coef82 | spec->reg82_linein_dmic_scl);
         codec_dbg(codec, "masked cs_8409_linein_stream_on_nid coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
 
-        cs8409_vendor_coef_set_locked(codec, 0x0082, new_coef82); //   coef write 10588
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 10588
 
 
         snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x04570720
@@ -3922,7 +3632,7 @@ static void cs_8409_intmike_stream_conn_off_disable(struct hda_codec *codec)
 
         // this is NOT from setConnectionSelect - unknown where from
         // very not clear what this does - it appears as part of the multiple disable/enables
-        cs8409_vendor_coef_update(codec, 0x0009, 0x0100, 0x0100); // coef write mask 10604
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100, 0x0100); // coef write mask 10604
 
 }
 
@@ -3943,7 +3653,7 @@ static void cs_8409_intmike_stream_conn_off_enable(struct hda_codec *codec)
 
         // this is NOT from setConnectionSelect - unknown where from
         // very not clear what this does - it appears as part of the multiple disable/enables
-        cs8409_vendor_coef_update(codec, 0x0009, 0x0100 | 0x0000, 0x0000); // coef write mask 10684
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100 | 0x0000, 0x0000); // coef write mask 10684
 
 }
 
@@ -5434,123 +5144,66 @@ static void cs_8409_headcapturestop_real(struct hda_codec *codec)
 
 int cs_8409_boot_setup(struct hda_codec *codec)
 {
-	int err = 0;
-        struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec = codec->spec;
 
-        cancel_delayed_work_sync(&spec->i2c_clk_work);
-        mutex_lock(&spec->i2c_mux);
-        spec->i2c_clck_enabled = 0;
-        mutex_unlock(&spec->i2c_mux);
+	cancel_delayed_work_sync(&spec->i2c_clk_work);
+	mutex_lock(&spec->i2c_mux);
+	spec->i2c_clck_enabled = 0;
+	mutex_unlock(&spec->i2c_mux);
 
-        // so it appears we break up the subsystem_id into 2 parts
-        // a codec vendor id (16 bits) and a subvendor id (8 bits) plus an assembly id
-        // so here the codec vendor is 0x106b, the subvendor id is 0x39 and the assembly id is 0x00
-        if (codec->core.subsystem_id == 0x106b3900) {
-
-                        codec_dbg(codec, "cs_8409_boot_setup pre cs_8409_real_config\n");
-
-                        err = cs_8409_real_config(codec);
-
-                        codec_dbg(codec, "cs_8409_boot_setup post cs_8409_real_config\n");
-
+	if (!spec->apple_model) {
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
+		return -1;
 	}
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
 
-                        codec_dbg(codec, "cs_8409_boot_setup pre cs_8409_real_config\n");
-                        err = cs_8409_real_config(codec);
-
-        }
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-
-                        err = cs_8409_real_config(codec);
-
-        }
-        else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-                err = -1;
-        }
-
-	return err;
+	return cs_8409_real_config(codec);
 }
 
 static void cs_8409_play_setup(struct hda_codec *codec)
 {
-        codec_dbg(codec, "cs_8409_play_setup\n");
-        if (codec->core.subsystem_id == 0x106b3900) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_play_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-
-		        cs_8409_play_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-
-		        cs_8409_play_real(codec);
-
-        }
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
+	codec_dbg(codec, "cs_8409_play_setup\n");
+	if (spec->apple_model)
+		cs_8409_play_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
 
 static void cs_8409_play_cleanup(struct hda_codec *codec)
 {
-        codec_dbg(codec, "cs_8409_play_cleanup\n");
-        if (codec->core.subsystem_id == 0x106b3900) {
+	struct cs8409_spec *spec = codec->spec;
 
-			cs_8409_playstop_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-
-			cs_8409_playstop_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-
-			cs_8409_playstop_real(codec);
-
-        }
-	else {
-		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
+	codec_dbg(codec, "cs_8409_play_cleanup\n");
+	if (spec->apple_model)
+		cs_8409_playstop_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
-
-// NOTE - so far all systems use the same inputs for internal mike capturing - not sure if
-// there are any subsystem_id differences
 
 static void cs_8409_capture_setup(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600 || codec->core.subsystem_id == 0x106b3900
-                || codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_capture_real(codec);
-
-	}
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
+	if (spec->apple_model)
+		cs_8409_capture_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
 
 static void cs_8409_capture_cleanup(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600 || codec->core.subsystem_id == 0x106b3900
-                || codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
+	struct cs8409_spec *spec = codec->spec;
 
-                       cs_8409_capturestop_real(codec);
-
-	}
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
+	if (spec->apple_model)
+		cs_8409_capturestop_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
 
 
@@ -5653,90 +5306,46 @@ static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *code
 
 static void cs_8409_headplay_setup(struct hda_codec *codec, bool enable_output)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_headplay_real(codec, enable_output);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-
-		        cs_8409_headplay_real(codec, enable_output);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-
-                        cs_8409_headplay_real(codec, enable_output);
-
-        }
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
-        // decided this needs moving till all stream setup verbs done
-
+	if (spec->apple_model)
+		cs_8409_headplay_real(codec, enable_output);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
 
 static void cs_8409_headplay_cleanup(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3900) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_headplaystop_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600) {
-
-		        cs_8409_headplaystop_real(codec);
-
-	}
-        else if (codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
-
-                        cs_8409_headplaystop_real(codec);
-
-        }
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
-        // decided this needs moving till all stream cleanup verbs done
-
+	if (spec->apple_model)
+		cs_8409_headplaystop_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
-
-// NOTE - so far all systems use the same chip (cs42l83) for headset mike capturing - not sure if
-// there are any subsystem_id differences
 
 static void cs_8409_headcapture_setup(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600 || codec->core.subsystem_id == 0x106b3900
-                || codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_headcapture_real(codec);
-
-	}
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
-        // decided this needs moving till all stream setup verbs done
-
+	if (spec->apple_model)
+		cs_8409_headcapture_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
-
 
 static void cs_8409_headcapture_cleanup(struct hda_codec *codec)
 {
-        if (codec->core.subsystem_id == 0x106b3300 || codec->core.subsystem_id == 0x106b3600 || codec->core.subsystem_id == 0x106b3900
-                || codec->core.subsystem_id == 0x106b1000 || codec->core.subsystem_id == 0x106b0f00 || codec->core.subsystem_id == 0x106b0e00) {
+	struct cs8409_spec *spec = codec->spec;
 
-		        cs_8409_headcapturestop_real(codec);
-
-	}
-	else {
-                codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",codec->core.subsystem_id);
-	}
-
-        // decided this needs moving till all stream cleanup verbs done
-
+	if (spec->apple_model)
+		cs_8409_headcapturestop_real(codec);
+	else
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
 }
 
 

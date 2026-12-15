@@ -82,6 +82,83 @@ enum {
 #define CS8409_CS42L83_RESET	0x02
 #define CS8409_CS42L83_INT	0x01
 
+/* CS42L83 registers not defined in <sound/cs42l42.h> */
+#define CS42L83_TEST_KEY		(CS42L42_PAGE_10 + 0x7E)
+#define CS42L83_HS_CTL_UNDOC		(CS42L42_PAGE_1B + 0x08)
+#define CS42L83_DET_INT1_STATUS		(CS42L42_PAGE_1B + 0x7B)
+#define CS42L83_DET_INT2_STATUS		(CS42L42_PAGE_1B + 0x7C)
+#define CS42L83_CLASSH_CTL		(CS42L42_PAGE_21 + 0x02)
+
+/* TAS5764L speaker amplifier registers (iMac) */
+#define TAS5764_POWER_CTRL		0x01
+#define TAS5764_DIGITAL_CTRL		0x02
+#define TAS5764_VOL_CTRL		0x03
+#define TAS5764_CH_VOL			0x04
+#define TAS5764_ANALOG_CTRL		0x06
+#define TAS5764_FAULT_CFG		0x08
+#define TAS5764_DIGITAL_CLIP1		0x10
+#define TAS5764_DIGITAL_CLIP2		0x11
+#define TAS5764_REG_13			0x13
+#define TAS5764_REG_14			0x14
+
+/* MAX98706 speaker amplifier registers (MacBook Pro 15") */
+#define MAX98706_IRQ_STATUS		0x03
+#define MAX98706_IRQ_STATE		0x04
+#define MAX98706_REG_09			0x09
+#define MAX98706_REG_0A			0x0A
+#define MAX98706_IRQ_CLEAR		0x0C
+#define MAX98706_REG_0F			0x0F
+#define MAX98706_PCM_MODE		0x10
+#define MAX98706_PCM_CLK		0x11
+#define MAX98706_PCM_CFG		0x14
+#define MAX98706_PCM_RX_EN		0x15
+#define MAX98706_PCM_TX_EN		0x16
+#define MAX98706_PCM_RX_SRC		0x18
+#define MAX98706_PCM_TX_SRC		0x19
+#define MAX98706_SW_RESET		0x1C
+#define MAX98706_SPK_VOL		0x2D
+#define MAX98706_SPK_GAIN		0x2E
+#define MAX98706_REG_4A			0x4A
+#define MAX98706_REG_4D			0x4D
+#define MAX98706_GLOBAL_EN		0x50
+#define MAX98706_RESET_CTRL		0x51
+#define MAX98706_REG_55			0x55
+
+/* SSM3515 speaker amplifier registers (MacBook Pro 13") */
+#define SSM3515_PWR_CTRL		0x00
+#define SSM3515_GEC_CTRL		0x01
+#define SSM3515_DAC_CTRL		0x02
+#define SSM3515_DAC_VOL			0x03
+#define SSM3515_SAI_CTRL1		0x04
+#define SSM3515_SAI_CTRL2		0x05
+
+enum cs8409_apple_amp_type {
+	CS8409_APPLE_AMP_TAS5764,
+	CS8409_APPLE_AMP_SSM3515,
+	CS8409_APPLE_AMP_MAX98706,
+};
+
+struct cs8409_apple_model {
+	enum cs8409_apple_amp_type amp_type;
+	u8 amp_addrs[4]; /* L tweeter, L woofer, R tweeter, R woofer */
+	u8 gpio_mask;
+	u8 gpio_ur_mask;
+	u8 cs42l83_reset_mask;
+	u8 amp_gpio_dir;
+	u8 amp_gpio_data;
+	u8 amp_gpio_mask;
+	u8 spk_id_gpio_masks[2];
+	bool tip_sense_invert;
+	bool has_hw_spk_vol;
+	hda_nid_t intmike_nid;
+	hda_nid_t intmike_adc_nid;
+	hda_nid_t linein_nid;
+	hda_nid_t linein_amp_nid;
+	u16 reg9_intmike_dmic_mo;
+	u16 reg82_intmike_dmic_scl;
+	u16 reg82_linein_dmic_scl;
+};
+
 /*
 
         register mask values collated from Microsoft cs4208_39.inf file plus the new Dell cs8409 module
@@ -315,6 +392,7 @@ enum {
  */
 
 /* Internal cross-file prototypes: cs8409-apple.c */
+const struct cs8409_apple_model *cs8409_apple_lookup_model(unsigned int subsystem_id);
 hda_nid_t cs_8409_get_active_capture_nid(struct hda_codec *codec,
 						struct hda_pcm_stream *hinfo);
 void cs_8409_cs42l83_mark_jack(struct hda_codec *codec);
@@ -348,6 +426,15 @@ static inline int cs42l83_i2c_update_bits(struct hda_codec *codec,
 	struct cs8409_spec *spec = codec->spec;
 
 	return cs8409_i2c_update_bits(spec->scodecs[CS8409_CODEC0], reg, mask, val);
+}
+
+static inline int cs42l83_i2c_bulk_write(struct hda_codec *codec,
+					 const struct cs8409_i2c_param *seq,
+					 int count)
+{
+	struct cs8409_spec *spec = codec->spec;
+
+	return cs8409_i2c_bulk_write(spec->scodecs[CS8409_CODEC0], seq, count);
 }
 void cs42l83_headset_button_detect_interrupts_off(struct hda_codec *codec);
 void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec);
