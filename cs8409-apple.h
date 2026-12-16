@@ -304,12 +304,12 @@ void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset);
 int cs_8409_boot_setup(struct hda_codec *codec);
 void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int res);
 void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
-                               unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
-                               int action);
+			       unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
+			       int action);
 void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action);
 void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
-                               unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
-                               int action);
+			       unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
+			       int action);
 void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action);
 
 #endif /* __CS8409_APPLE_H */
