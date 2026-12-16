@@ -6,22 +6,25 @@
 static struct hda_cvt_setup_apple *
 get_hda_cvt_setup_apple_8409(struct hda_codec *codec, hda_nid_t nid)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple)
+                return NULL;
 
 	switch (nid)
 	{
 		case 0x02:
-			return &spec->nid_0x02;
+			return &apple->nid_0x02;
 		case 0x03:
-			return &spec->nid_0x03;
+			return &apple->nid_0x03;
 		case 0x0a:
-			return &spec->nid_0x0a;
+			return &apple->nid_0x0a;
 		case 0x22:
-			return &spec->nid_0x22;
+			return &apple->nid_0x22;
 		case 0x23:
-			return &spec->nid_0x23;
+			return &apple->nid_0x23;
 		case 0x1a:
-			return &spec->nid_0x1a;
+			return &apple->nid_0x1a;
 		default:
 			break;
 	}
@@ -61,16 +64,10 @@ static void cs_8409_store_stream_format(struct hda_codec *codec, hda_nid_t nid, 
 
         codec_dbg(codec, "cs_8409_store_stream_format nid 0x%02x\n",nid);
 
-        // this functions sets up our local cached stream save store
-        // NOTA BENE we do not do the update here - we are relying that this will be done by a call to
-        // cs_8409_really_update_stream_format now we have set the format correctly
-
         papl = get_hda_cvt_setup_apple_8409(codec, nid);
 
         if (papl != NULL)
         {
-                // NOTA BENE - we do not set the channel id here - this will be done by cs_8409_really_update_stream_format
-
                 papl->stream_tag = stream_tag;
                 papl->channel_id = 0;
                 papl->format_id = format;
@@ -83,10 +80,6 @@ static void cs_8409_store_stream_format(struct hda_codec *codec, hda_nid_t nid, 
         codec_dbg(codec, "end cs_8409_store_stream_format\n");
 }
 
-
-//static struct nid_path *get_input_path(struct hda_codec *codec, int adc_idx, int imux_idx)
-
-// modified from init_input_src to switch the inputs on headset plugin/unplug events
 static void switch_input_src(struct hda_codec *codec)
 {
 	struct hda_gen_spec *spec = codec->spec;
@@ -102,7 +95,6 @@ static void switch_input_src(struct hda_codec *codec)
 	for (c = 0; c < nums; c++) {
 		codec_dbg(codec, "switch_input_src num_items %d\n",imux->num_items);
 		for (i = 0; i < imux->num_items; i++) {
-			//path = get_input_path(codec, c, i);
 	                path = snd_hda_get_path_from_idx(codec, spec->input_paths[i][c]);
 			if (path) {
 				int in;
@@ -111,11 +103,14 @@ static void switch_input_src(struct hda_codec *codec)
 					codec_dbg(codec, "switch_input_src path nid %d: 0x%02x\n",
 						  in, path->path[in]);
 				}
+				hda_nid_t dbg_nid = (path->depth > 1) ? path->path[1] :
+						    ((path->depth > 0) ? path->path[0] : 0);
+
 				if (path->active) {
-					codec_dbg(codec, "switch_input_src path nid 0x%02x deactivate\n",path->path[1]);
+					codec_dbg(codec, "switch_input_src path nid 0x%02x deactivate\n", dbg_nid);
 					snd_hda_activate_path(codec, path, false, false);
 				} else {
-					codec_dbg(codec, "switch_input_src path nid 0x%02x   activate\n",path->path[1]);
+					codec_dbg(codec, "switch_input_src path nid 0x%02x   activate\n", dbg_nid);
 					snd_hda_activate_path(codec, path, true, false);
 				}
 			}
@@ -130,38 +125,17 @@ static void switch_input_src(struct hda_codec *codec)
 
 void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (!spec || spec->headset_mic_configured == headset)
+	if (!apple || apple->headset_mic_configured == headset)
 		return;
 	switch_input_src(codec);
-	spec->headset_mic_configured = headset;
+	apple->headset_mic_configured = headset;
 }
-
 
 static int read_gpio_status_check(struct hda_codec *codec);
 
-// only needed if wish to test the version using the mb141 logs
-// cs_8409_boot_setup_real now supposed to do both machines
-
-
-// macbook pro subsystem ids
-// 14,1 0x106b3300
-// 14,2 0x106b3600
-// 14,3 0x106b3900
-
-// imac subsystem ids
-// 18,1 0x106b0e00
-// 18,2 0x106b0f00
-// 18,3 0x106b1000
-// 19,1 0x106b1000
-
-
 static int cs_8409_real_config(struct hda_codec *codec);
-
-
-
-
 
 static void setup_reset_and_clear(struct hda_codec *codec)
 {
@@ -189,81 +163,52 @@ static void init_read_all_nodes(struct hda_codec *codec)
 
 static void enable_i2c(struct hda_codec *codec)
 {
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
-        // AppleBusControllerCS8409::init
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008);
 
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0080);
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3);
+        cs8409_vendor_coef_get_locked(codec, CS8409_I2C_CTRL);
+        cs8409_vendor_coef_set_locked(codec, CS8409_I2C_CTRL, 0x0010);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
-
-        // codes from windows cs4208_38.inf file
-        // 0x9008 = PLL1_EN(0x1000),I2C_EN(0x8)
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1691
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1695
-
-        // 0x0002 0x0080 +GPIO_I2C (0x80) not used ASP1_BUS_IDLE = 0x200 ASP2_BUS_IDLE = 0x800 (0b1010) ASP1/2_BUS_IDLE = 10
-        // 0x005b undocumented
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1699
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0080); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1703
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1707
-        cs8409_vendor_coef_get_locked(codec, CS8409_I2C_CTRL); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1711
-        cs8409_vendor_coef_set_locked(codec, CS8409_I2C_CTRL, 0x0010); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1715
-
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDAFunctionGroupCS8409::enableI2C  coef read 1719
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9000); // AppleHDAFunctionGroupCS8409::enableI2C  coef write 1723
-
-
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9000);
 }
-
 
 static void init_for_node_vendor(struct hda_codec *codec)
 {
         int coef_idx = 0x1a;
 
-        // this is AppleHDAFunctionGroupCS8409::initForNodeID
-
         codec_dbg(codec, "command init_for_node_vendor start\n");
 
-        // these 2 items seem to enable the i2c clock - but we havent enabled i2c yet!!
-        // whats the difference??
-        // Im certain this is enabling the i2c clock
-        // codes from windows cs4208_38.inf file
-        // 0x9008 = PLL1_EN(0x1000),I2C_EN(0x8)
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); //   coef read 1371
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008); //   coef write 1375
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008);
 
-        // clear these coefs
-        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 1379
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0000); //   coef write 1383
-        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000); //   coef write 1387
-        cs8409_vendor_coef_set_locked(codec, ASP2_SYNC_CTRL, 0x0000); //   coef write 1391
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0000); //   coef write 1395
+        cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0000);
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000);
+        cs8409_vendor_coef_set_locked(codec, ASP2_SYNC_CTRL, 0x0000);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0000);
 
-        //coef_ret = cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8000);
         cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8000);
-
-        //if (coef_ret == -1) error;
 
         while (coef_idx <= 0x57)
         {
-                //coef_ret = cs8409_vendor_coef_set_locked(codec, coef_idx, 0x8000);
                 cs8409_vendor_coef_set_locked(codec, coef_idx, 0x8000);
-
-                //if (coef_ret == -1) error;
 
                 coef_idx++;
         }
 
-        // 0x82 0x0000 ASP1/2_xxx_EN = 0, DMIC1/2_SCL_EN = 0
-        // others not documented cs4208_38.inf
-        cs8409_vendor_coef_set_locked(codec, CS8409_BEEP_CFG, 0x0000); //   coef write 1651
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000); //   coef write 1655
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); //   coef write 1659
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); //   coef write 1663
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000); //   coef write 1667
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_BEEP_CFG, 0x0000);
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000);
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000);
 
         codec_dbg(codec, "command init_for_node_vendor end\n");
-
 }
 
 static const unsigned int cs42l83_irq_status_regs[] = {
@@ -289,20 +234,27 @@ static void cs42l83_clear_irq_status_regs(struct hda_codec *codec,
 	cs42l83_i2c_read(codec, CS42L42_TSRS_PLUG_STATUS);
 }
 
-static void cs8409_i2c_write_unpaged_seq(struct hda_codec *codec, u8 i2c_addr,
-					 const struct cs8409_i2c_param *seq,
-					 size_t count)
+static int cs8409_i2c_write_unpaged_seq(struct hda_codec *codec, u8 i2c_addr,
+					const struct cs8409_i2c_param *seq,
+					size_t count)
 {
 	size_t i;
+	int err;
 
-	for (i = 0; i < count; i++)
-		cs8409_i2c_write_unpaged(codec, i2c_addr, seq[i].addr, seq[i].value);
+	for (i = 0; i < count; i++) {
+		err = cs8409_i2c_write_unpaged(codec, i2c_addr, seq[i].addr, seq[i].value);
+		if (err < 0)
+			return err;
+		if (seq[i].delay)
+			fsleep(seq[i].delay);
+	}
+	return 0;
 }
 
 static void determine_speaker_id(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
-	const struct cs8409_apple_model *model = spec->apple_model;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 	int i, retval;
 
 	codec_dbg(codec, "command determine_speaker_id start\n");
@@ -327,153 +279,53 @@ static void determine_speaker_id(struct hda_codec *codec)
 	codec_dbg(codec, "command determine_speaker_id end\n");
 }
 
-
 static void enable_GPIforUR(struct hda_codec *codec, int mask)
 {
-
-
-        // AppleHDAFunctionGroupCS8409::enableGPIforUR
-
         codec_dbg(codec, "command enable_GPIforUR start\n");
 
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask);
 
-        // this is AppleHDAFunctionGroup::setGPIOEnable in AppleHDAFunctionGroup::enableGPIforUR
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000000);
 
-        // this is AppleHDAFunctionGroup::setGPIODirection in AppleHDAFunctionGroup::enableGPIforUR
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_WAKE_MASK, 0x00000001);
 
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0x00000001);
 
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask); // 0x00171605
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000000); // 0x00171700
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_WAKE_MASK, 0x00000001); // 0x00171801
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0x00000001); // 0x00171901
-
-
-        // likely last runVerb of AppleHDAFunctionGroupCS8409::enableGPIforUR
         snd_hda_codec_write(codec, codec->core.afg, 0, 0x7f0, 0x000000b7);
 
-
         codec_dbg(codec, "command enable_GPIforUR end\n");
-
 }
-
-        // this may be more likely
-        // only issue is that AppleHDATDM_Codec::resetDevice seems to have other functions that seem likely to send i2c data
-        // note the setExternalControlForDefaultDeviceTypeAndTag function sends the GPIO updates as noted above
-        // but AppleHDATDM_CS42L83::resetDevice contains the 0x1301 to 0x130f sequence
-        // AppleHDATDM_CS42L83::init
-        //         AppleHDATDM_CS42L83::resetDevice
-        //                 AppleHDATDM_Codec::resetDevice
-        //                        AppleHDAFunctionGroup::externalControlExistsForDefaultDeviceTypeAndTag(0xf(%rsi), 0x35(%rdx))
-        //                        AppleHDAFunctionGroup::setExternalControlForDefaultDeviceTypeAndTag(1(%rsi), 0xf(%rdx), 0x35(%rcx))
-        //                                AppleHDAFunctionGroupExternalControl::setExternalControlState(unk(%rsi), unk(%rdx))
-        //                        AppleHDAFunctionGroup::setExternalControlForDefaultDeviceTypeAndTag(0(%rsi), 0xf(%rdx), 0x35(%rcx))
-        //                                AppleHDAFunctionGroupExternalControl::setExternalControlState(unk(%rsi), unk(%rdx))
-
-        //                                AppleHDAFunctionGroupExternalControl::setExternalControlState
-        //                                calls AppleHDAFunctionGroupExternalControl::publicSetExternalControlState
-        //                                this appears to be virtual - the definition just asserts
-        //                                good candidate is AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState
-        //                                AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState
-        //                                is the function which does the external_control_GPIO_clear0 or external_control_GPIO_set1
-        //                                functions below
-
-        //         followed by i2c calls for 0x1301 to 0x130f
-        // we have a 2nd set of GPIO clear/set calls which cant figure out where they get called
-        // followed by i2c calls 0x1001
-        // followed by i2c calls 0x1005
-        // followed by AppleHDATDM_CS42L83::_initHW()
-
 
 static void cs42l83_external_control_GPIO_clear_2(struct hda_codec *codec,int mask);
 static void cs42l83_external_control_GPIO_set_2(struct hda_codec *codec,int mask);
 
-void cs42l83_external_control_GPIO(struct hda_codec *codec,int mask)
+static void cs42l83_external_control_GPIO(struct hda_codec *codec, int mask)
 {
-
-        // from AppleHDATDM_Codec::resetDevice
-
-        // I think this is resetting the device by pulling some line low then high
-        // GPIO 2 is for the cs42l83
-
-        // note that AppleHDAFunctionGroupExternalControl::setExternalControlState
-        // has an IOSleep() as the first call depending on a value - if non-zero time to sleep
-        // if 0 IOSleep() call ignored
-
         codec_dbg(codec, "command cs42l83_external_control_GPIO start\n");
-
-        // this clearing then setting gpio bit 2
-
 
         cs42l83_external_control_GPIO_clear_2(codec,mask);
 
-
         cs42l83_external_control_GPIO_set_2(codec,mask);
 
-
         codec_dbg(codec, "command cs42l83_external_control_GPIO end\n");
-
 }
-
 
 static void cs42l83_external_control_GPIO_clear_2(struct hda_codec *codec,int mask)
 {
-
-
-        // plausibly AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState(bool)
-
-        // AppleHDAFunctionGroup::setGPIODirection
-        // AppleHDAFunctionGroup::setGPIOData
-        // AppleHDAFunctionGroup::setGPIOEnable
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000002); // 0x00171702
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000000); // 0x00171500
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask); // 0x00171607
-
-
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000002);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000000);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask);
 }
 
 static void cs42l83_external_control_GPIO_set_2(struct hda_codec *codec,int mask)
 {
-
-
-        // plausibly AppleHDAFunctionGroupExternalControl_GPIO::publicSetExternalControlState(bool)
-
-        // AppleHDAFunctionGroup::setGPIODirection
-        // AppleHDAFunctionGroup::setGPIOData
-        // AppleHDAFunctionGroup::setGPIOEnable
-
-
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000002); // 0x00171702
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000002); // 0x00171502
-        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask); // 0x00171607
-
-
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000002);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA, 0x00000002);
+        snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask);
 }
-
 
 static void cs42l83_reset(struct hda_codec *codec)
 {
-        //      AppleHDATDM_CS42L83::resetDevice()
-
-        // these are i2c calls
-        // so it seems Apple is using SET_COEF_INDEX, SET_PROC_COEF to write to the local i2c bus
-        // writing to coef index 0x59 for the i2c address, reading from 0x5c for i2c status
-        // and writing to 0x5d for i2c register, data writes (8 bit each in the 16 bit coef data with register in hi byte)
-        // and writing/reading to 0x5e for i2c register, data reads - the write is register with lo byte 0x00
-        // and read is data for i2c register (i2c register returned) with data in lo byte
-
-        // based on info from bugs 195671 and 110561
-        // and that writing to coef index 0x59 seems to be the i2c address hence the i2c address is 0x90
-        // this is likely setting up the headphone/mic jack ic CS42L83A
-
         cs8409_i2c_reset_cache(codec);
 
         cs42l83_clear_irq_status_regs(codec, true);
@@ -487,11 +339,12 @@ static int cs42l83_device_id(struct hda_codec *codec)
         int retval_rev;
         int ret_id;
 
-        // in AppleHDATDM_CS42L83::init
-
-
-        retval_dev = cs42l83_i2c_read(codec, CS42L42_DEVID_AB); // snd_hda
-        retval_rev = cs42l83_i2c_read(codec, CS42L42_REVID); // snd_hda
+        retval_dev = cs42l83_i2c_read(codec, CS42L42_DEVID_AB);
+        if (retval_dev < 0)
+                return retval_dev;
+        retval_rev = cs42l83_i2c_read(codec, CS42L42_REVID);
+        if (retval_rev < 0)
+                return retval_rev;
 
         ret_id = ((retval_dev & 0xff) << 16) | (retval_rev & 0xff);
 
@@ -525,36 +378,31 @@ static void cs42l83_inithw(struct hda_codec *codec)
 {
         codec_dbg(codec, "command cs42l83_inithw start\n");
 
-        cs42l83_i2c_read(codec, CS42L42_PWR_CTL3); // snd_hda
-        cs42l83_i2c_write(codec, CS42L42_PWR_CTL3, 0x0022); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_PWR_CTL3);
+        cs42l83_i2c_write(codec, CS42L42_PWR_CTL3, 0x0022);
 
         cs42l83_i2c_bulk_write(codec, cs42l83_inithw_clamp_mask_seq,
                                ARRAY_SIZE(cs42l83_inithw_clamp_mask_seq));
 
-        cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
-        cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0003); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK);
+        cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0003);
 
         cs42l83_i2c_bulk_write(codec, cs42l83_inithw_irq_mask_seq,
                                ARRAY_SIZE(cs42l83_inithw_irq_mask_seq));
 
-        cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_MASK); // snd_hda
-        cs42l83_i2c_write(codec, CS42L42_SRCPL_INT_MASK, 0x001a); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_MASK);
+        cs42l83_i2c_write(codec, CS42L42_SRCPL_INT_MASK, 0x001a);
 
         cs42l83_i2c_bulk_write(codec, cs42l83_inithw_vpmon_pll_mask_seq,
                                ARRAY_SIZE(cs42l83_inithw_vpmon_pll_mask_seq));
         cs42l83_clear_irq_status_regs(codec, true);
 
-        // register 0x1101 - Power Down Control 1
-        //                   0xff powered down 0x00 powered up
-        //                   changed from 0xff to 0xfe (Codec power up)
-        cs42l83_i2c_read(codec, CS42L42_PWR_CTL1); // snd_hda
-        cs42l83_i2c_write(codec, CS42L42_PWR_CTL1, 0x00fe); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_PWR_CTL1);
+        cs42l83_i2c_write(codec, CS42L42_PWR_CTL1, 0x00fe);
         cs_8409_apple_mute_hp(codec);
 
-        // register 0x1b75 - Mic Detect Control 1
-        //                   changed from 0x1f to 0x9f
-        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
-        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f); // snd_hda
+        cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f);
 
         codec_dbg(codec, "command cs42l83_inithw end\n");
 }
@@ -590,8 +438,8 @@ static const struct cs8409_i2c_param tas5764_reset_seq[] = {
 
 static void setup_amps_reset(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-        const struct cs8409_apple_model *model = spec->apple_model;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
         int i;
 
         if (!model)
@@ -621,7 +469,6 @@ static void setup_amps_reset(struct hda_codec *codec)
         }
 }
 
-
 static void cs42l83_mic_detect(struct hda_codec *codec)
 {
         int retval;
@@ -629,34 +476,16 @@ static void cs42l83_mic_detect(struct hda_codec *codec)
 
         int detect_standby = 0;
 
-        // likely from AppleHDAMikeyInternalCS8409::setupJackDetection
-	// which does call enterStandby with 0 arg
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
-        // enterStandby is only function that issues 0x75 but it doesnt look right
-        // mic detect is register name
-
-        // AppleHDATDM_CS42L83::enterStandby
-
-        // so this appears to change 0x1b75 from 0x9f to 0x9f
-
-        // register 0x1b75 - Mic Detect Control 1
-        //                   changed from 0x9f ((0x80 LATCH_TO_VP set, HS_DETECT_LEVEL 1f) to 0x9f ((0x80 LATCH_TO_VP set, HS_DETECT_LEVEL 1f)
-
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
-
-        // curious - these functions not separated by power down/ups
-        // ah - the log may not be ordered - they are output as a bunch at the end!!
-
-
-        retval = cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
 
         if (detect_standby)
                 newval = (retval & 0x7f);
         else
                 newval = (retval | 0x80);
 
-        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f); // snd_hda
+        cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f);
 
         codec_dbg(codec, "command cs42l83_mic_detect end\n");
 }
@@ -667,87 +496,47 @@ static void cs42l83_tip_sense(struct hda_codec *codec, int invert)
         int newval1;
         int newval;
 
-        // likely in AppleHDAMikeyInternalCS8409::setupJackDetection
-	// - only 0x73 readMikey/writeMikey calls seen
+        retval = cs42l83_i2c_read(codec, CS42L42_TIPSENSE_CTL);
 
-        // register 0x1b73 - Tip Sense Control 2
-        //                   changed from 0x02 (default) to 0xc0 (short detect)
-
-
-        retval = cs42l83_i2c_read(codec, CS42L42_TIPSENSE_CTL); // snd_hda
-
-        // invert indicates inverted signal path for physical jack presence detect circuit
-
-        // following code translated from assembler
         newval1 = (retval & 0x1c);
         if (invert)
                 newval = (newval1 | 0xe0);
         else
                 newval = (newval1 | 0xc0);
 
-
         if (invert)
-                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00e0); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00e0);
         else
-                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00c0); // snd_hda
+                cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00c0);
 
         codec_dbg(codec, "command cs42l83_tip_sense end\n");
 }
 
-
-
-
-
 static int tdm_in_use(struct hda_codec *codec, int where_flag)
 {
-        int coef_ret = 0;
-        int coef_idx = 0;
+        int coef_ret;
+        int coef_idx;
 
-        // re-implementation of AppleHDATDMBusManagerCS8409::tdmInUse
         codec_dbg(codec, "command tdmInUse start %d\n", where_flag);
 
-        // note on OSX the coef get functions returns a status value with read value stored in passed address
-        // on linux it seems -1 is an error return
-
-        coef_ret = cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
-
-        //if (coef_ret == -1) error;
-
-        coef_idx = 0x1a;
-
-        do {
-
+        for (coef_idx = ASP1_A_TX_CTRL1; coef_idx <= 0x57; coef_idx++) {
+                coef_ret = cs8409_vendor_coef_get_locked(codec, coef_idx);
                 if ((short)coef_ret >= 0) {
                         codec_dbg(codec, "command tdmInUse 1 end %d\n", where_flag);
                         return 1;
                 }
-
-                coef_ret = cs8409_vendor_coef_get_locked(codec, coef_idx);
-
-                //if (coef_ret == -1) error;
-
-                coef_idx++;
-
-        } while (coef_idx <= 0x57);
+        }
 
         codec_dbg(codec, "command tdmInUse 0 end %d\n", where_flag);
 
         return 0;
-
 }
-
 
 static int cs42l83_headphone_sense(struct hda_codec *codec)
 {
         int retval = 0;
 
-        // AppleHDATDM_Codec::getHeadphonePinSense(bool*, unsigned int*)
-
-        // register 0x1b77 - Detect Status 1
-        //                   value 0x96 0x80 HP plugged bias 0x16
-
-
-        retval = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1); // snd_hda
+        retval = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1);
 
         codec_dbg(codec, "cs42l83_headphone_sense - 0x%04x\n", retval);
 
@@ -758,82 +547,52 @@ static int read_gpio_status_check(struct hda_codec *codec)
 {
         int retval;
 
-        // should these be done powered down??
-        // lets check power state here
-
-        retval = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DATA, 0x00000000); // 0x001f1500
+        retval = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DATA, 0x00000000);
 
         codec_dbg(codec, "command read_gpio_status_check %x\n", retval);
 
         return retval;
 }
 
-
 static void cs_8409_intmike_format_setup_enable(struct hda_codec *codec, int hda_format, int powered_down)
 {
-        int ret_coef9 = 0;
-        int new_coef9 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-        // 0x44 -> 0x22 is internal (I think) mike input (macbook pro)
+        if (powered_down)
+                hda_set_node_power_state(codec, model->intmike_adc_nid, AC_PWRST_D0);
 
-        // now updated to not write the Apple format but use my format setting routines
-        // (remember we have limited the allowed formats to acceptable ones)
-        // note that apparently we can set the format with the nid powered down but for setting the
-        // stream id the nid has to be powered up
-        // this seems to be used a lot in plugin/unplug headset in a powered down state
-        // - but when capturing no power changes done
+        cs_8409_really_update_stream_format(codec, model->intmike_adc_nid, 1, 1, 0);
 
-        // for some very strange reason we setup a 4 channel format after unplug of headset with mike
-        // - otherwise its 2 channel - pass the format to allow for this
+        if (powered_down)
+                hda_set_node_power_state(codec, model->intmike_adc_nid, AC_PWRST_D3);
 
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG,
+                                  model->reg9_intmike_dmic_mo,
+                                  model->reg9_intmike_dmic_mo);
 
-        // now assuming have saved the stream info prior to calling this function
-
-
-        //if (powered_down) hda_set_node_power_state(codec, 0x22, AC_PWRST_D0);
-        if (powered_down) hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-
-
-        // using the stored stream parameters update nid 0x22 stream parameters
-        // we have limited the allowed formats so should only have working formats here
-        cs_8409_really_update_stream_format(codec, spec->intmike_adc_nid, 1, 1, 0);
-
-
-        //if (powered_down) hda_set_node_power_state(codec, 0x22, AC_PWRST_D3);
-        if (powered_down) hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
-        ret_coef9 = cs8409_vendor_coef_get_locked(codec, CS8409_DMIC_CFG); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10523
-        //new_coef9 = (ret_coef9 | 0x20); // note most of the time it just seems to copy the value because bit 0x20 already set on input
-        //                                // only on boot does this get set
-        new_coef9 = (ret_coef9 | spec->reg9_intmike_dmic_mo); // note most of the time it just seems to copy the value because bit 0x20 already set on input
-                                                              // only on boot does this get set
-        codec_dbg(codec, "masked cs_8409_intmike_format_setup_enable coef 0x09 update 0x%04x 0x%04x \n", ret_coef9, new_coef9);
-        cs8409_vendor_coef_set_locked(codec, CS8409_DMIC_CFG, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10527
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000); // 0x02270100
-
+        snd_hda_codec_write(codec, model->intmike_adc_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000);
 }
-
 
 static void cs_8409_volume_set(struct hda_codec *codec, hda_nid_t nid, int volume)
 {
         int retgain;
         int newgain;
 
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x022b2000
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02236027
-
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x022b0000
-
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02235027
-
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 }
 
 static void cs_8409_volume_mute(struct hda_codec *codec, hda_nid_t nid)
@@ -841,18 +600,17 @@ static void cs_8409_volume_mute(struct hda_codec *codec, hda_nid_t nid)
         int retgain;
         int newgain;
 
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x022b2000
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x6000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        newgain = (retgain & 0x7f) | 0x80 | 0x6000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02236000
-
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x022b0000
-
-        newgain = (retgain & 0x7f) | 0x80 | 0x5000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02235027
-
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x5000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 }
 
 static void cs_8409_volume_unmute(struct hda_codec *codec, hda_nid_t nid)
@@ -860,561 +618,369 @@ static void cs_8409_volume_unmute(struct hda_codec *codec, hda_nid_t nid)
         int retgain;
         int newgain;
 
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x022b2000
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x6000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        newgain = (retgain & 0x7f) | 0x6000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02236000
-
-        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x022b0000
-
-        newgain = (retgain & 0x7f) | 0x5000;
-
-        snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02235027
-
+        retgain = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x5000;
+                snd_hda_codec_write(codec, nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 }
 
 static void cs_8409_intmike_volume_set(struct hda_codec *codec, int volume)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_set(codec, spec->intmike_adc_nid, volume);
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_set(codec, apple->model->intmike_adc_nid, volume);
 }
 
 static void cs_8409_linein_volume_set(struct hda_codec *codec, int volume)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_set(codec, spec->linein_amp_nid, volume);
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_set(codec, apple->model->linein_amp_nid, volume);
 }
 
 static void cs_8409_intmike_volume_unmute(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_unmute(codec, spec->intmike_adc_nid);
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_unmute(codec, apple->model->intmike_adc_nid);
 }
 
 static void cs_8409_linein_volume_unmute(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_unmute(codec, spec->linein_amp_nid);
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_unmute(codec, apple->model->linein_amp_nid);
 }
 
 static void cs_8409_intmike_volume_mute(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_mute(codec, spec->intmike_adc_nid);
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_mute(codec, apple->model->intmike_adc_nid);
 }
 
 static void cs_8409_linein_volume_mute(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-        cs_8409_volume_mute(codec, spec->linein_amp_nid);
-}
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
+        if (!apple || !apple->model)
+                return;
+        cs_8409_volume_mute(codec, apple->model->linein_amp_nid);
+}
 
 static void cs_8409_intmike_volume_setup(struct hda_codec *codec, int volume)
 {
         int retgain;
         int newgain;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!apple || !apple->model)
+                return;
 
-        // plausibly AppleHDAWidget::setWidgetAmplifierGain
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+                snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        retgain = snd_hda_codec_read(codec, spec->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x022b2000
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
+                snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x6000;
+                snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02236027
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x5000;
+                snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+                snd_hda_codec_write(codec, apple->model->intmike_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        retgain = snd_hda_codec_read(codec, spec->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x022b0000
-
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x02235027
-
-
-        // mute
-        // plausibly AppleHDAWidget::setWidgetAmplifierMute
-
-        retgain = snd_hda_codec_read(codec, spec->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x022b2000
-
-        newgain = (retgain & 0x7f) | 0x80 | 0x6000;
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x022360a7
-
-
-        retgain = snd_hda_codec_read(codec, spec->intmike_adc_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x022b0000
-
-        newgain = (retgain & 0x7f) | 0x80 | 0x5000;
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x022350a7
-
-
-        // this is working on node 0x44 macbook pro
-        // plausibly AppleHDAWidget::setWidgetAmplifierGain
-
-        retgain = snd_hda_codec_read(codec, spec->intmike_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x044b2000
-
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
-
-        snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x04436000
-
-
-        retgain = snd_hda_codec_read(codec, spec->intmike_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x044b0000
-
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
-
-        snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x04435000
-
-
+        retgain = snd_hda_codec_read(codec, apple->model->intmike_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
+                snd_hda_codec_write(codec, apple->model->intmike_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 }
 
 static void cs_8409_linein_volume_setup(struct hda_codec *codec, int volume)
 {
         int retgain;
         int newgain;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!apple || !apple->model)
+                return;
 
-        // so as far as I can see the 1st section sets the gain and the second section sets the mute
-        // it appears we do masked updates
+        retgain = snd_hda_codec_read(codec, apple->model->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+                snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060a7);
+        }
 
-        //volume = 0x27;
+        retgain = snd_hda_codec_read(codec, apple->model->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
+                snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        // plausibly AppleHDAWidget::setWidgetAmplifierGain
+        retgain = snd_hda_codec_read(codec, apple->model->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x6000;
+                snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        retgain = snd_hda_codec_read(codec, spec->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x023b2000
+        retgain = snd_hda_codec_read(codec, apple->model->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000);
+        if ((unsigned int)retgain != (unsigned int)-1) {
+                newgain = (retgain & 0x7f) | 0x80 | 0x5000;
+                snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain);
+        }
 
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x6000;
+        snd_hda_codec_write(codec, apple->model->linein_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006000);
 
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060a7); // 0x023360a7
-
-
-        retgain = snd_hda_codec_read(codec, spec->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x023b0000
-
-        newgain = (retgain & 0x80) | (volume & 0x7f) | 0x5000;
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x023350a7
-
-
-        // mute
-        // plausibly AppleHDAWidget::setWidgetAmplifierMute
-
-        retgain = snd_hda_codec_read(codec, spec->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00002000); // 0x023b2000
-
-        newgain = (retgain & 0x7f) | 0x80 | 0x6000;
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x023360a7
-
-
-        retgain = snd_hda_codec_read(codec, spec->linein_amp_nid, 0, AC_VERB_GET_AMP_GAIN_MUTE, 0x00000000); // 0x023b0000
-
-        newgain = (retgain & 0x7f) | 0x80 | 0x5000;
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, newgain); // 0x023350a7
-
-
-        // this is working on node 0x45 macbook pro
-
-        // plausibly AppleHDAWidget::setWidgetAmplifierGain
-
-
-        snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006000); // 0x04536000
-
-
-
-        snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005000); // 0x04535000
-
-
+        snd_hda_codec_write(codec, apple->model->linein_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005000);
 }
-
 
 static void cs_8409_intmike_stream_on_nid(struct hda_codec *codec)
 {
-        int reg_coef82 = 0;
-        int new_coef82 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 10544
-
-        new_coef82 = (reg_coef82 | spec->reg82_intmike_dmic_scl);
-        codec_dbg(codec, "masked cs_8409_intmike_stream_on_nid coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 10548
-
-
-        snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x04470720
-
-
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL,
+                                  model->reg82_intmike_dmic_scl,
+                                  model->reg82_intmike_dmic_scl);
+        snd_hda_codec_write(codec, model->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020);
 }
-
 
 static void cs_8409_intmike_format_setup_disable(struct hda_codec *codec)
 {
-        int reg_coef82 = 0;
-        int new_coef82 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-
-        // set to defaults and disable input
-        // note here we really reset to 0 format in addition to stream id 0/channel id 0
-
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02270600
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x02220000
-
-
-        // AppleHDAWidgetCS8409::configurePinForIO(bool)??
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 12226
-
-        new_coef82 = (reg_coef82 & ~spec->reg82_intmike_dmic_scl);
-        codec_dbg(codec, "masked cs_8409_intmike_format_setup_disable coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 12230
-
-
-        snd_hda_codec_write(codec, spec->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x04470700
-
-
+        hda_set_node_power_state(codec, model->intmike_adc_nid, AC_PWRST_D0);
+        snd_hda_codec_write(codec, model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
+        hda_set_node_power_state(codec, model->intmike_adc_nid, AC_PWRST_D3);
+        snd_hda_codec_write(codec, model->intmike_adc_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL,
+                                  model->reg82_intmike_dmic_scl, 0);
+        snd_hda_codec_write(codec, model->intmike_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
-
 
 static void cs_8409_linein_format_setup_disable(struct hda_codec *codec)
 {
-        int reg_coef82 = 0;
-        int new_coef82 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-        // 0x45 -> 0x23 is line input (macbook pro)
-
-
-        // set to defaults and disable input
-        // note here we really reset to 0 format in addition to stream id 0/channel id 0
-
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02370600
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x02320000
-
-
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 12257
-
-        new_coef82 = (reg_coef82 & ~spec->reg82_linein_dmic_scl);
-        codec_dbg(codec, "masked cs_8409_linein_format_setup_disable coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 12261
-
-
-        snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x04570700
-
-
+        hda_set_node_power_state(codec, model->linein_amp_nid, AC_PWRST_D0);
+        snd_hda_codec_write(codec, model->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
+        hda_set_node_power_state(codec, model->linein_amp_nid, AC_PWRST_D3);
+        snd_hda_codec_write(codec, model->linein_amp_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL,
+                                  model->reg82_linein_dmic_scl, 0);
+        snd_hda_codec_write(codec, model->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
-
 
 static void cs_8409_intmike_stream_conn_off(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
 
-        // 0x44 -> 0x22 is internal (I think) mike input (macbook pro)
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D3);
 
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02270600
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
-        // this seems to be updating the coef index associated with setConnectionSelect
-        // unable to figure where this is coming from currently
-        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000); // coef write mask 12168
-
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000);
 }
 
 static void cs_8409_linein_stream_conn_off(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D0);
 
-        // Im thinking of a bugfix here to turn off bit 0x80 of index 0x0009
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        // 0x45 -> 0x23 is line input (macbook pro)
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
 
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02370600
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
-
-        // this seems to be updating the coef index associated with setConnectionSelect
-        // unable to figure where this is coming from currently
-        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000); // coef write mask 12183
-        // possible correct mask to use
-
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0000, 0x0000);
 }
 
 static void cs_8409_intmike_stream_off_nid(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
 
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02270600
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D3);
 }
 
 static void cs_8409_linein_stream_off_nid(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D0);
 
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02370600
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
-
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
 }
-
 
 static void cs_8409_intmike_volume_mute_nouse(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-        // nodes 0x44 is connected to 0x22 which is labelled mic input (macbook pro)
-
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060b3); // 0x022360b3
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000050b3); // 0x022350b3
-
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060b3);
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000050b3);
 }
 
 static void cs_8409_linein_volume_mute_nouse(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-        // nodes 0x45 which are connected to 0x23 is labelled as line input (macbook pro)
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060b3); // 0x023360b3
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000050b3); // 0x023350b3
-
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000060b3);
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x000050b3);
 }
 
 static void cs_8409_intmike_volume_unmute_nouse(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-        // nodes 0x44 is connected to 0x22 which is labelled mic input (macbook pro)
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006033); // 0x02236033
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005033); // 0x02235033
-
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006033);
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005033);
 }
 
 static void cs_8409_linein_volume_unmute_nouse(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-        // nodes 0x45 which are connected to 0x23 is labelled as line input (macbook pro)
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006033); // 0x02336033
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005033); // 0x02335033
-
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00006033);
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005033);
 }
-
 
 static void cs_8409_setup_TDM_sample_rate(struct hda_codec *codec)
 {
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200);
 
-        // codes from windows cs4208_38.inf file
-        // 0x0001 undocumented (0x0066 = ASP1/2_EN = 1, ASP1/2_STP = 1 ie ASP1_EN = 0x40, ASP2_EN = 0x20, ASP1_STP = 0x4, ASP2_STP = 0x2)
-        // 0x0005 0x0001 SCDIV 1:4 (0x005a = ASP1: MCEN = 0, FSD = 010 (0x40), SCPOL_IN/OUT = 1 (0x10), SCDIV = 1:4 ie 0x0-0xf)
-        // 0x0004 0x08ff SC_SRCSEL? = PLL1, LCPR = 0xff (0x28FF = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = FFh), 0x2801 = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = 01h))
-
-
-        // we need to use proper masked versions here - in particular for register 1 which seems to be some form of enable control
-        // for the subsystems and bits 0x7f need to pass thro here
-        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200); // coef write mask 25
-
-        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL3, 0x0007 | 0x0001, 0x0001); // coef write mask 31
-        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL2, 0x01ff | 0x08ff, 0x08ff); // coef write mask 37
+        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL3, 0x0007 | 0x0001, 0x0001);
+        cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL2, 0x01ff | 0x08ff, 0x08ff);
 }
 
 static void cs_8409_setup_TDM_proper_amps12(struct hda_codec *codec)
 {
         int ret_coef0 = 0;
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
 
-        // codes from windows cs4208_38.inf file
-        // 0x0019 0x0800 = (ASP1.A: TX.LAP = 0, TX.LSZ = 24 bits, TX.LCS = 0)
-        // 0x001a 0x0820 = (ASP1.A: TX.RAP = 0, TX.RSZ = 24 bits, TX.RCS = 32)
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x0800);
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x0820);
 
-        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 44
-        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x0800); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 48
-        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 52
-        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x0820); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 56
+        ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
+        cs8409_vendor_coef_get_locked(codec, CS8409_ASP1_CLK_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL2, 0x08ff);
+        if (ret_coef0 >= 0)
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0);
 
-        // codes from windows cs4208_38.inf file
-        // 0x0000 0xb000 = PLL2_EN (0x2000) PLL1_EN (0x1000) I2C disabled
-        // 0x0004 0x08ff SC_SRCSEL? = PLL1, LCPR = 0xff (0x28FF = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = FFh), 0x2801 = (ASP1: MC/SC_SRCSEL = PLL1, LCPR = 01h))
-        // 0x0000 0x9000 = PLL1_EN (0x1000) I2C disabled
-
-        ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 60
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 64
-        cs8409_vendor_coef_get_locked(codec, CS8409_ASP1_CLK_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 68
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL2, 0x08ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 72
-        // it seems we re-write what we read just above here - if never plugin headphones its 0x9000
-        // after headphone plugin its 0xb0000 - even after unplugging headphones!!
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
-
-        // codes from windows cs4208_38.inf file
-        // 0x0003 0x8000 = (ASP1: LCHI = 00h)
-        // 0x0005 0x0001 = SCDIV = 1:4 (0x005A = (ASP1: MCEN = 0, FSD = 010 (0x40), SCPOL_IN/OUT = 1 (0x10), SCDIV = 1:4))
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL1, 0x8000); // coef write mask 80
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL3, 0x0001); // coef write mask 86
-
-        // codes from windows cs4208_38.inf file
-        // 0x0082 0x5401 = ASP1_xxx_EN (0x4000) ASP1_xxx_EN (0x1000) ASP1_xxx_EN (0x400) DMIC1_SCL_EN = 1 (0xFC01 = (ASP1/2_xxx_EN = 1, ASP1/2_MCLK_EN = 0, DMIC1_SCL_EN = 1))
-
-        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x5400); // coef write mask 92
-
-        // codes from windows cs4208_38.inf file
-        // 0x0002 0x0280 = ASP2_BUS_IDLE (0x02) GPIO_I2C (0x0A80 = (ASP1/2_BUS_IDLE = 10, +GPIO_I2C))
-
-        // no evidence this is anything other than 0x0280 yet
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280); // coef write mask 98
-
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 104
-
-        new_coef1 = (ret_coef1 & 0xffff) | 0x20;
-        codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps12 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 108
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL1, 0x8000);
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL3, 0x0001);
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x5400);
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280);
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0x0020);
 
         tdm_in_use(codec, 1);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 117
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 121
-
-        new_coef71 = (ret_coef71 & 0xffff) | 0x400f;
-        codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps12 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 125
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 128
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 }
 
 static void cs_8409_setup_TDM_amps12(struct hda_codec *codec, int setrate, int nullformat)
 {
         int retval;
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
 
-        // this seems to be setup for node 0x02 chain - which seems to use node 0x24 and amps 0x64 and 0x62 (or 0x28 0x2a)
-
-
-        if (nullformat)
-        {
-                // note that 0x4033 is Apples fixed format - but this is for boot stage when we have
-                // not defined any format yet so just use it - we overwrite below when actually play
-                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004033); // 0x00224033
-                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00270600
-        }
-        else
-        {
-                // using the stored stream parameters update nid 0x2 stream parameters
-                // we have limited the allowed formats so should only have working formats here
+        if (nullformat) {
+                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004033);
+                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
+        } else {
                 cs_8409_really_update_stream_format(codec, 0x02, 1, 2, 0);
         }
 
-
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 16
-
-        new_coef1 = (ret_coef1 & 0xffff); // not clear what this is setting - no difference between read and write
-                                          // however if used in different places the actual value may be different
-        codec_dbg(codec, "masked cs_8409_setup_TDM_amps12 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 20
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0, 0);
 
         if (setrate)
                 cs_8409_setup_TDM_sample_rate(codec);
 
-
         cs_8409_setup_TDM_proper_amps12(codec);
 
-
-        // enable output node 0x24
-
-        retval = snd_hda_codec_read(codec, 0x24, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000); // 0x024f0700
-        snd_hda_codec_write(codec, 0x24, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040); // 0x02470740
-
+        retval = snd_hda_codec_read(codec, 0x24, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
+        snd_hda_codec_write(codec, 0x24, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040);
 }
-
 
 static void play_setup_TDM_amps12(struct hda_codec *codec, int setrate)
 {
         cs_8409_setup_TDM_amps12(codec, setrate, 0);
 }
 
+static void cs_8409_setup_amp_max(struct hda_codec *codec, u8 amp_address,
+				  unsigned int amp_volume, unsigned int channel);
+static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, u8 amp_address,
+				   unsigned int amp_volume, unsigned int channel);
+static void cs_8409_setup_amp_tas576(struct hda_codec *codec, u8 amp_address,
+				     unsigned int amp_volume, unsigned int channel,
+				     int amp_enable);
 
-static void cs_8409_setup_amp_max(struct hda_codec *codec, int amp_address, int amp_volume, int channel);
-static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, int amp_address, int amp_volume, int channel);
-static void cs_8409_setup_amp_tas576(struct hda_codec *codec, int amp_address, int amp_volume, int channel, int amp_enable);
-
-static void cs_8409_setup_amp_pair(struct hda_codec *codec, int pair_idx, int amps_enable)
+static void cs_8409_setup_amp_pair(struct hda_codec *codec, unsigned int pair_idx,
+				   int amps_enable)
 {
-	struct cs8409_spec *spec = codec->spec;
-	const struct cs8409_apple_model *model = spec->apple_model;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 	u8 addr0, addr1;
-	int ch0 = pair_idx;
-	int ch1 = pair_idx + 2;
+	unsigned int ch0 = pair_idx;
+	unsigned int ch1 = pair_idx + 2;
 
-	if (!model)
+	if (!apple || !model || pair_idx >= 2)
 		return;
 
 	addr0 = model->amp_addrs[pair_idx * 2];
@@ -1430,7 +996,7 @@ static void cs_8409_setup_amp_pair(struct hda_codec *codec, int pair_idx, int am
 		cs_8409_setup_amp_ssm3(codec, addr1, 0x48, ch1);
 		break;
 	case CS8409_APPLE_AMP_TAS5764: {
-		unsigned int vol = spec->spk_mute[pair_idx] ? 0x00 : spec->spk_vol[pair_idx];
+		unsigned int vol = apple->spk_mute[pair_idx] ? 0x00 : apple->spk_vol[pair_idx];
 
 		cs_8409_setup_amp_tas576(codec, addr0, vol, ch0, amps_enable);
 		cs_8409_setup_amp_tas576(codec, addr1, vol, ch1, amps_enable);
@@ -1449,65 +1015,34 @@ static void play_setup_amps12(struct hda_codec *codec)
 	cs_8409_setup_amps12(codec, 1);
 }
 
-
 static void cs_8409_setup_TDM_proper_amps34(struct hda_codec *codec)
 {
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
-
-        // codes from windows cs4208_38.inf file
-        // 0x001b 0x0840 = (ASP1.B: TX.LAP = 0, TX.LSZ = 24 bits, TX.LCS = 64)
-        // 0x001c 0x0860 = (ASP1.B: TX.RAP = 0, TX.RSZ = 24 bits, TX.RCS = 96)
-
-        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1); //   coef read 1407
-        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x0840); //   coef write 1411
-        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2); //   coef read 1415
-        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x0860); //   coef write 1419
-
-        // the following actually reads from 0x19 to 0x57 in a loop if the snd_hda_coef_item returns 0 till the read value
-        // does not have the word sign bit set (ie 0x8000) or finish all 0x57
-
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x0840);
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x0860);
 
         tdm_in_use(codec, 2);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1428
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 1432
-
-        new_coef71 = (ret_coef71 & 0xffff) | 0x400f;
-        codec_dbg(codec, "masked cs_8409_setup_TDM_proper_amps34 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 1436
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 1439
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 }
 
 static void cs_8409_setup_TDM_amps34(struct hda_codec *codec, int nullformat)
 {
         int retval;
-        struct cs8409_spec *spec = codec->spec;
-
-        // this seems to be setup for node 0x03 chain - which seems to use node 0x25 and amps 0x74 and 0x72 (or 0x2c and 0x2e)
-
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         if (nullformat)
         {
-                // note that 0x4033 is Apples fixed format - but this is for boot stage when we have
-                // not defined any format yet so just use it - we overwrite below when actually play
-                // note this updates the channel but not stream id????
-                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004033); // 0x00224033
-                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000002); // 0x00270602
+                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004033);
+                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000002);
         }
         else
         {
-                // using the stored stream parameters update nid 0x3 stream parameters
-                // we have limited the allowed formats so should only have working formats here
-                // now realised if we want to pass 2 channel streams to driver then we need to apply same
-                // fixup as in snd_hda_multi_out_analog_prepare ie set the channel id of the second nid
-                // to same as first nid for 2 channel inputs - rather than 2 if have a 4 channel stream
-                codec_dbg(codec, "cs_8409_setup_TDM_amps34: stream channels %d\n", spec->stream_channels);
-                if (spec->stream_channels == 2)
+                codec_dbg(codec, "cs_8409_setup_TDM_amps34: stream channels %d\n", apple->stream_channels);
+                if (apple->stream_channels == 2)
                         cs_8409_really_update_stream_format(codec, 0x03, 1, 2, 0);
                 else
                         cs_8409_really_update_stream_format(codec, 0x03, 1, 2, 2);
@@ -1515,14 +1050,9 @@ static void cs_8409_setup_TDM_amps34(struct hda_codec *codec, int nullformat)
 
         cs_8409_setup_TDM_proper_amps34(codec);
 
-
-        // enable output on node 0x25
-
-        retval = snd_hda_codec_read(codec, 0x25, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000); // 0x025f0700
-        snd_hda_codec_write(codec, 0x25, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040); // 0x02570740
-
+        retval = snd_hda_codec_read(codec, 0x25, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
+        snd_hda_codec_write(codec, 0x25, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040);
 }
-
 
 static void play_setup_TDM_amps34(struct hda_codec *codec)
 {
@@ -1544,34 +1074,22 @@ static void cs_8409_sync_converters_on(struct hda_codec *codec, int nullformat)
         unsigned int conv2;
         unsigned int conv3;
 
-        // this stops streaming on nodes 0x2 and 0x3 by switching to stream index 0
-        // then updates vendor node coef index 0x0017 twice
-        // first with 0x1 for node 0x2 and then with 0x2 for node 0x3
-        // giving a final 0x3
-        // then sets up ready for streaming again
-
-        // so coef index 0x17 is likely turning on the TDM stream
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
-
-        // remove normal channel mapping
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
         conv2 = snd_hda_codec_read(codec, 0x02, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0001); // coef write mask 2716
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0001);
 
         conv3 = snd_hda_codec_read(codec, 0x03, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0003); // coef write mask 2724
-
-        // and reset back to normal channel mapping
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0003);
 
         if (nullformat)
         {
-                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00270600
-                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000002); // 0x00270602
+                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
+                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000002);
         }
         else
         {
@@ -1582,12 +1100,10 @@ static void cs_8409_sync_converters_on(struct hda_codec *codec, int nullformat)
         }
 }
 
-
 static void play_sync_converters_on(struct hda_codec *codec)
 {
         cs_8409_sync_converters_on(codec, 0);
 }
-
 
 static const struct cs8409_i2c_param max98706_pre_setup_seq[] = {
         { MAX98706_SW_RESET, 0x0001 },
@@ -1607,53 +1123,108 @@ static const struct cs8409_i2c_param max98706_post_setup_seq[] = {
         { MAX98706_REG_09, 0x003f },
         { MAX98706_REG_0A, 0x007f },
         { MAX98706_REG_0F, 0x000e },
-        { MAX98706_GLOBAL_EN, 0x0001 },
 };
 
-static void cs_8409_setup_amp_max(struct hda_codec *codec, int amp_address, int amp_volume, int channel)
+static void cs_8409_setup_amp_max(struct hda_codec *codec, u8 amp_address,
+				  unsigned int amp_volume, unsigned int channel)
 {
-        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_pre_setup_seq,
-                                     ARRAY_SIZE(max98706_pre_setup_seq));
-        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_EN, 1 << channel);
-        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_EN, 0x0000);
-        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_SRC, channel);
-        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_SRC, 0x0000);
-        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_SPK_VOL, amp_volume);
-        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_mid_setup_seq,
-                                     ARRAY_SIZE(max98706_mid_setup_seq));
+        int err;
+
+        if (WARN_ON_ONCE(channel >= 8))
+                return;
+
+        err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_pre_setup_seq,
+                                           ARRAY_SIZE(max98706_pre_setup_seq));
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_EN, BIT(channel));
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_EN, 0x0000);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_SRC, channel);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_SRC, 0x0000);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_SPK_VOL, amp_volume);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_mid_setup_seq,
+                                           ARRAY_SIZE(max98706_mid_setup_seq));
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_PCM_CLK);
-        cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_post_setup_seq,
-                                     ARRAY_SIZE(max98706_post_setup_seq));
+        err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_post_setup_seq,
+                                           ARRAY_SIZE(max98706_post_setup_seq));
+        if (err < 0)
+                return;
+        cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_GLOBAL_EN, 0x0001);
 }
 
-static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, int amp_address, int amp_volume, int channel)
+static void cs_8409_setup_amp_ssm3(struct hda_codec *codec, u8 amp_address,
+				   unsigned int amp_volume, unsigned int channel)
 {
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL2, channel);
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_GEC_CTRL, 0x0011);
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_VOL, amp_volume);
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL1, 0x0051);
+        int err;
+
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL2, channel);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_GEC_CTRL, 0x0011);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_VOL, amp_volume);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL1, 0x0051);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
+        if (err < 0)
+                return;
         cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0000);
 }
 
-static void cs_8409_setup_amp_tas576(struct hda_codec *codec, int amp_address, int amp_volume, int channel, int amp_enable)
+static void cs_8409_setup_amp_tas576(struct hda_codec *codec, u8 amp_address,
+				     unsigned int amp_volume, unsigned int channel,
+				     int amp_enable)
 {
+        int err;
+
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_VOL_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_VOL_CTRL, 0x0080 | channel);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_VOL_CTRL, 0x0080 | channel);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL, 0x0055);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL, 0x0055);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_FAULT_CFG);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_FAULT_CFG, 0x0018);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_CH_VOL, amp_volume);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_FAULT_CFG, 0x0018);
+        if (err < 0)
+                return;
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_CH_VOL, amp_volume);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_REG_13);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_REG_13, 0x0000);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_REG_13, 0x0000);
+        if (err < 0)
+                return;
         cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
-        cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
+        err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
+        if (err < 0)
+                return;
 
         if (amp_enable) {
                 cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_POWER_CTRL);
@@ -1661,45 +1232,32 @@ static void cs_8409_setup_amp_tas576(struct hda_codec *codec, int amp_address, i
         }
 }
 
-
 static void cs_8409_sync_converters_off(struct hda_codec *codec, int nullformat)
 {
         unsigned int conv2;
         unsigned int conv3;
 
-        // this stops streaming on nodes 0x2 and 0x3 by switching to stream index 0
-        // then updates vendor node coef index 0x0017 twice
-        // first with 0x2 for node 0x1 and then with 0x0 for node 0x2
-        // giving a final 0x0
-        // then sets up ready for streaming again
-
-        // so coef index 0x17 is likely turning off the TDM stream
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
-
-        // remove normal channel mapping
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
         conv2 = snd_hda_codec_read(codec, 0x02, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0002); // coef write mask 6
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0002);
 
         conv3 = snd_hda_codec_read(codec, 0x03, 0, AC_VERB_GET_CONV, 0);
         snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000); // coef write mask 14
+        cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000);
 
-        cs8409_vendor_coef_get_locked(codec, ASP1_SYNC_CTRL); //   coef read 20
-        cs8409_vendor_coef_get_locked(codec, ASP2_SYNC_CTRL); //   coef read 24
+        cs8409_vendor_coef_get_locked(codec, ASP1_SYNC_CTRL);
+        cs8409_vendor_coef_get_locked(codec, ASP2_SYNC_CTRL);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0220); // coef write mask 28
-
-        // and reset back to normal channel mapping
+        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0220);
 
         if (nullformat)
         {
-                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00270600
-                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00370602
+                snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
+                snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
         }
         else
         {
@@ -1710,24 +1268,22 @@ static void cs_8409_sync_converters_off(struct hda_codec *codec, int nullformat)
         }
 }
 
-
 static void playstop_sync_converters_off(struct hda_codec *codec)
 {
         cs_8409_sync_converters_off(codec, 0);
 }
 
-
-static void cs_8409_disable_amp_max(struct hda_codec *codec, int amp_address);
-static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, int amp_address);
+static void cs_8409_disable_amp_max(struct hda_codec *codec, u8 amp_address);
+static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, u8 amp_address);
 static void cs_8409_disable_amp_tas576(struct hda_codec *codec, u8 amp_address);
 
-static void cs_8409_disable_amp_pair(struct hda_codec *codec, int pair_idx)
+static void cs_8409_disable_amp_pair(struct hda_codec *codec, unsigned int pair_idx)
 {
-	struct cs8409_spec *spec = codec->spec;
-	const struct cs8409_apple_model *model = spec->apple_model;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 	u8 addr0, addr1;
 
-	if (!model)
+	if (!apple || !model || pair_idx >= 2)
 		return;
 
 	addr0 = model->amp_addrs[pair_idx * 2];
@@ -1761,31 +1317,17 @@ static void playstop_disable_amps12(struct hda_codec *codec)
 
 static void cs_8409_disable_TDM_proper_amps12(struct hda_codec *codec)
 {
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
-
-        // this seems to be setup for node 0x02 chain - which seems to use node 0x24 and amps 0x64 and 0x62 (or 0x28 and 0x2a)
-
-        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1); //   coef read 341
-        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8800); //   coef write 345
-        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2); //   coef read 349
-        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x8820); //   coef write 353
-
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8800);
+        cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x8820);
 
         tdm_in_use(codec, 30);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 370
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 374
-
-        new_coef71 = (ret_coef71 & 0xffff);
-        codec_dbg(codec, "masked cs_8409_disable_TDM_proper_amps12 coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 378
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 381
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 }
-
 
 static void cs_8409_disable_TDM_amps12(struct hda_codec *codec)
 {
@@ -1793,21 +1335,12 @@ static void cs_8409_disable_TDM_amps12(struct hda_codec *codec)
 
         cs_8409_disable_TDM_proper_amps12(codec);
 
+        snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        // set to defaults and disable output
-        // note here we really reset to 0 format in addition to stream id 0/channel id 0
+        snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
 
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
-
-        snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00270600
-
-        snd_hda_codec_write(codec, 0x02, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x00220000
-
-        retval = snd_hda_codec_read(codec, 0x24, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000); // 0x024f0700
-        snd_hda_codec_write(codec, 0x24, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x02470700
-
+        retval = snd_hda_codec_read(codec, 0x24, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
+        snd_hda_codec_write(codec, 0x24, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
 
 static void playstop_disable_TDM_amps12(struct hda_codec *codec)
@@ -1825,44 +1358,19 @@ static void playstop_disable_amps34(struct hda_codec *codec)
         cs_8409_disable_amps34(codec);
 }
 
-
 static void cs_8409_disable_TDM_proper_amps34(struct hda_codec *codec)
 {
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
-
-        // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1); //   coef read 694
-        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x8840); //   coef write 698
-        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2); //   coef read 702
-        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x8860); //   coef write 706
-
-        // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400 | 0x0000, 0x0000); // coef write mask 710
-
-        // AppleHDATDMBusManagerCS8409::disableTDMPath
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 716
-
-        new_coef1 = (ret_coef1 & 0xffdf); // clear out 0x20 bit
-        codec_dbg(codec, "masked cs_8409_disable_TDM_proper_amps34 coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 720
-
-        // AppleHDATDMBusManagerCS8409::setupTDMPath or disableTDMPath calls AppleHDATDMBusManagerCS8409::configureTDMUR
-        // AppleHDATDMBusManagerCS8409::configureTDMUR only place calls this
-        // this is AppleHDATDMBusManagerCS8409::tdmInUse
-        // which reads from 0x19 to 0x57 in a loop if the snd_hda_coef_item returns 0 till the read value
-        // does not have the word sign bit set (ie 0x8000) or finish all 0x57
-
-        // ....
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x8840);
+        cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x8860);
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x0000);
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0);
 
         tdm_in_use(codec, 40);
 
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000); //   coef write 977
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
         snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00000000);
-
 }
 
 static void cs_8409_disable_TDM_amps34(struct hda_codec *codec)
@@ -1871,21 +1379,12 @@ static void cs_8409_disable_TDM_amps34(struct hda_codec *codec)
 
         cs_8409_disable_TDM_proper_amps34(codec);
 
+        snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        // set to defaults and disable output
-        // note here we really reset to 0 format in addition to stream id 0/channel id 0
+        snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
 
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
-
-        snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00370600
-
-        snd_hda_codec_write(codec, 0x03, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x00320000
-
-        retval = snd_hda_codec_read(codec, 0x25, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000); // 0x025f0700
-        snd_hda_codec_write(codec, 0x25, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x02570700
-
+        retval = snd_hda_codec_read(codec, 0x25, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
+        snd_hda_codec_write(codec, 0x25, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
 
 static void playstop_disable_TDM_amps34(struct hda_codec *codec)
@@ -1893,17 +1392,15 @@ static void playstop_disable_TDM_amps34(struct hda_codec *codec)
         cs_8409_disable_TDM_amps34(codec);
 }
 
-
-static void cs_8409_disable_amp_max(struct hda_codec *codec, int amp_address)
+static void cs_8409_disable_amp_max(struct hda_codec *codec, u8 amp_address)
 {
-        // interrupt read/state read new as of June 2019
         cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_GLOBAL_EN, 0x0000);
         cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATUS);
         cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATE);
         cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_CLEAR);
 }
 
-static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, int amp_address)
+static void cs_8409_disable_amp_ssm3(struct hda_codec *codec, u8 amp_address)
 {
         cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0001);
 }
@@ -1914,27 +1411,20 @@ static void cs_8409_disable_amp_tas576(struct hda_codec *codec, u8 amp_address)
         cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_POWER_CTRL, 0x00fc);
 }
 
-
 static void cs_8409_inputs_power_nids_on(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
-
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D0);
 }
 
 static void cs_8409_inputs_power_nids_off(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
-
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
-
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D3);
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
 }
 
 static void cs_8409_plugin_handle_detect(struct hda_codec *codec);
@@ -1965,15 +1455,15 @@ static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output);
 
 static void cs_8409_headcapture_real(struct hda_codec *codec);
 
-
 static int cs_8409_boot_setup_real(struct hda_codec *codec)
 {
         int headset_on_boot = 0, retval;
-        struct cs8409_spec *spec = codec->spec;
-        const struct cs8409_apple_model *model = spec->apple_model;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model;
 
-        if (!model)
+        if (!apple || !apple->model)
                 return -ENODEV;
+        model = apple->model;
 
         codec_dbg(codec, "command cs_8409_boot_setup_real start\n");
 
@@ -1982,7 +1472,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
         init_read_all_nodes(codec);
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
         init_for_node_vendor(codec);
 
         determine_speaker_id(codec);
@@ -1991,8 +1481,8 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
         enable_GPIforUR(codec, model->gpio_ur_mask);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
         cs42l83_external_control_GPIO(codec, model->cs42l83_reset_mask);
 
@@ -2014,9 +1504,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
         cs42l83_plugin_interrupt_setup(codec);
 
-
-        // should check here if have headphones plugged in
-        // likely additional code here if we did boot with headphones plugged in
         retval = cs42l83_headphone_sense(codec);
         codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval,
                   (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
@@ -2024,78 +1511,41 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
         if (retval >= 0 && (retval & 0x80))
         {
                 dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real headphone ALREADY PLUGGED IN!!\n");
-                // store for after init
                 headset_on_boot = 1;
         }
 
-        // cs_8409_intmike_format_setup_enable is done before we get a capture prepare
-        // so we need to store some dummy initial setup
-        // unlike OSX make it a stream id of 0
-        // (note this only updates our local cached data - need a cs_8409_really_update_stream_format to actually update nid)
-        cs_8409_store_stream_format(codec, spec->intmike_adc_nid, 0, 0x4031);
+        cs_8409_store_stream_format(codec, apple->model->intmike_adc_nid, 0, 0x4031);
 
-        //setup_intmike_nid(codec);
         cs_8409_intmike_format_setup_enable(codec, 0x4031, 1);
         cs_8409_intmike_volume_setup(codec, 0x27);
         cs_8409_intmike_stream_on_nid(codec);
 
-        //setup_intmike_format_resetup(codec);
-        cs_8409_really_update_stream_format(codec, spec->intmike_adc_nid, 1, 0, 0);
+        cs_8409_really_update_stream_format(codec, apple->model->intmike_adc_nid, 1, 0, 0);
 
-        //setup_linein_nid(codec);
         cs_8409_linein_volume_setup(codec, 0x27);
         cs_8409_linein_format_setup_disable(codec);
 
-        //setup_intmike_stream_conn_off_nid(codec);
         cs_8409_intmike_stream_conn_off(codec);
 
-        //setup_linein_stream_conn_off_nid(codec);
         cs_8409_linein_stream_conn_off(codec);
 
-        //setup_intmike_stream_off_nid(codec);
         cs_8409_intmike_stream_off_nid(codec);
 
-        //setup_linein_stream_off_nid(codec);
         cs_8409_linein_stream_off_nid(codec);
 
-        //setup_intmike_vol1(codec);
         cs_8409_intmike_volume_mute_nouse(codec);
 
-        //setup_linein_vol1(codec);
         cs_8409_linein_volume_mute_nouse(codec);
 
-        //setup_intmike_vol2(codec);
         cs_8409_intmike_volume_unmute_nouse(codec);
 
-        //setup_linein_vol2(codec);
         cs_8409_linein_volume_unmute_nouse(codec);
 
         if (headset_on_boot)
         {
-                // so the big question is what to do about unsolicited responses
-                // should we disable them in this boot section
-                // and if so when should we re-enable them
-                // I suspect at some point the code for headset already plugged in
-                // switches to unsolicited response code
+                apple->block_unsol = 1;
 
-                // so I think we need to enable unsol response at this stage and block it till end of this function
-                // - because we seem to get an UNSOL response in the middle of this code
-                spec->block_unsol = 1;
-
-                // Im guessing the following code should be done explicitly
-                // because we have not seen a cs42l83_read_status_and_clear_interrupt/cs42l83_disambiguate_ur_from_int
-
-                // for some reason the stream id is set to 0 here
                 cs43l83_headset_amp_format_setup(codec, 0, 0);
-
-                //#2880: cs42l83_configure_int_mclk
-                //#3152: cs42l83_power_onoff
-                //#3216: cs42l83_configure_serial_port
-                //#3376: cs42l83_output_set_input_sample_rate
-                //#3504: cs42l83_setup_audio_output
-                //#3680: cs42l83_buffers_onoff
-
-                // this is essentially from cs42l83_headset_play_setup_on
 
                 cs42l83_configure_int_mclk(codec);
 
@@ -2103,24 +1553,11 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                 cs42l83_configure_serial_port(codec);
 
-
                 cs42l83_output_set_input_sample_rate(codec);
 
                 cs42l83_setup_audio_output(codec);
 
-                               // headset_setup_SPDIF_output(codec); - presumably if is SPDIF setup
-
                 cs42l83_buffers_onoff(codec, 1);
-
-
-                // so we seem to get an UNSOL response at this point
-                // - Im thinking we need to store this response
-
-
-                // and now turn off - this is now cs42l83_headset_disable
-
-                //#3698: cs42l83_buffers_onoff
-                //#3714: cs42l83_headset_power_off
 
                 cs42l83_buffers_onoff(codec, 0);
 
@@ -2128,21 +1565,8 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                 cs_8409_headset_amp_format_setup_disable(codec, 1);
 
-
-                // and back on again
-                // we dont set stream id, do full TDM setup and not enable the pin
-                // then set stream id, turn on pin but partial TDM setup
                 cs43l83_headset_amp_format_setup(codec, 0, 1);
                 cs43l83_headset_amp_format_setup(codec, 1, 0);
-
-                //#3920: cs42l83_configure_int_mclk
-                //#4192: cs42l83_power_onoff
-                //#4256: cs42l83_configure_serial_port
-                //#4416: cs42l83_output_set_input_sample_rate
-                //#4544: cs42l83_setup_audio_output
-                //#4720: cs42l83_buffers_onoff
-
-                // this is essentially from cs42l83_headset_play_setup_on
 
                 cs42l83_configure_int_mclk(codec);
 
@@ -2150,19 +1574,11 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                 cs42l83_configure_serial_port(codec);
 
-
                 cs42l83_output_set_input_sample_rate(codec);
 
                 cs42l83_setup_audio_output(codec);
 
-                               // headset_setup_SPDIF_output(codec); - presumably if is SPDIF setup
-
                 cs42l83_buffers_onoff(codec, 1);
-
-
-                //#4738: cs42l83_headphone_sense
-
-                // this may be the same as one of the multiple headphone sense calls seen if no headset plugged in
 
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
@@ -2173,21 +1589,14 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                         cs_8409_check_status(codec, 10, 10);
 
-                        // we need to update headset_phase so we dont ignore headset unsol responses in the following call
-                        spec->headset_phase = 1;
+                        apple->headset_phase = 1;
                 }
                 else
                 {
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot headphone REMOVED - UNIMPLEMENTED!!\n");
                 }
 
-                // this is what happens in the OSX log
                 cs_8409_external_device_unsolicited_response(codec, 1, 0);
-
-                // so now just going to continue with the logged boot code
-                // we get a lot of checks the headset is still plugged in
-                // Im assuming if these detect the headset has been removed other things may happen
-                // - this would likely be setting up the amps
 
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
@@ -2216,11 +1625,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                 if (retval >= 0 && (retval & 0x80))
                 {
-                        //#5328: cs42l83_headset_button_detect_interrupts_off
-                        //#5392: cs42l83_headset_set_hpout_clamp_disable
-
-                        // these 2 functions seem to be this function
-                        // - additional code is setting jack_present and an msleep
                         cs_8409_plugin_handle_detect(codec);
                 }
                 else
@@ -2233,8 +1637,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                 if (retval >= 0 && (retval & 0x80))
                 {
-                        // so there are 4 gpio status reads here
-                        // why 4??
                         retval = read_gpio_status_check(codec);
 
                         retval = read_gpio_status_check(codec);
@@ -2248,19 +1650,8 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot headphone REMOVED 5 - UNIMPLEMENTED!!\n");
                 }
 
-                // the cs_8409_plugin_complete_detect function seems to encapsulate what happens next
-                // - this functions ends with initiating headset detection
-                //#5551: cs42l83_headphone_sense
-                //#5567: cs42l83_complete_jack_detect
-                //#5631: cs42l83_power_hs_bias_on
-                //#5727: cs42l83_enable_hs_auto_int_on
-                //#5759: cs42l83_unplug_interrupt_setup
-                //#5807: cs42l83_set_hpout_pulldown_off
-                //#5839: cs42l83_headset_detect_on
-
                 cs_8409_plugin_complete_detect(codec, 1);
 
-                // use new function to wait for the interrupt
                 retval = cs_8409_wait_for_interrupt(codec, 1, 50);
 
                 if (retval)
@@ -2268,13 +1659,10 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                 else
                         dev_warn(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - headset detect - FAILED TO GET INTERRUPT!!\n");
 
-                // it does appear we assume no buttons if no mike
-
-                if (spec->have_mike)
+                if (apple->have_mike)
                 {
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of headset detect - ready for button detect\n");
 
-                        // use new function to wait for the interrupt
                         retval = cs_8409_wait_for_interrupt(codec, 4, 50);
 
                         if (retval)
@@ -2289,20 +1677,12 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of headset detect - NO BUTTONS\n");
                 }
 
-
-                //#9273: cs42l83_headphone_sense
-
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
                 if (retval >= 0 && (retval & 0x80))
                 {
-                        // as the following relates to the headset mike
-                        // Im guessing we should only do it if we have a mike
-                        // spec->have_mike should have been set above
-                        // by the unsol response function cs_8409_headset_type_detect_event
-
-                        if (spec->have_mike)
+                        if (apple->have_mike)
                         {
                                 cs_8409_intmike_linein_disable(codec);
 
@@ -2316,15 +1696,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
                                 cs42l83_headset_mike_pin_enable(codec);
 
-                                // note that this is just telling Alsa the input source has changed
-                                // - no changes to audio setup at all
                                 cs_8409_set_headset_input_src(codec, true);
-
-
-                                //#10040:  cs_8409_headset_mike_buttons_enable
-                                //#10040: cs42l83_configure_headset_button_interrupts
-                                //#10088: cs42l83_enable_hsbias_auto_clamp_off2
-                                //#10136: cs42l83_enable_hsbias_auto_clamp_on3
 
                                 cs_8409_headset_mike_buttons_enable(codec);
 
@@ -2334,227 +1706,125 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
                                         cs_8409_external_device_unsolicited_response(codec, 1, 1);
                                 else
                                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - button press response - no interrupts\n");
-
                         }
-
                 }
                 else
                 {
                         dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot headphone REMOVED 6 - UNIMPLEMENTED!!\n");
                 }
 
-
-                if (!spec->playing)
+                if (!apple->playing)
                         cs_8409_apple_mute_hp(codec);
 
-                spec->block_unsol = 0;
+                apple->block_unsol = 0;
 
                 dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot CURRENT IMPLEMENTATION END!!\n");
-
         }
         else
         {
-
-                // NOTE - OSX sets a stream format here but a null (ie 0) stream id
-                //        on linux we set the OSX format - it will be updated with actual stream format later
-
-                //setup_TDM_6462(codec);
                 cs_8409_setup_TDM_amps12(codec, 1, 1);
 
-                //amps_enable2_6462(codec);
                 cs_8409_setup_amps12(codec, 0);
 
-                //setup_TDM_7472(codec);
                 cs_8409_setup_TDM_amps34(codec,  1);
 
-                //amps_enable2_7472(codec);
                 cs_8409_setup_amps34(codec, 0);
 
-                //sync_converters(codec);
                 cs_8409_sync_converters_on(codec, 1);
 
-
-                //sync_converters1(codec);
                 cs_8409_sync_converters_off(codec, 1);
 
-                //amps_disable_6462(codec);
                 cs_8409_disable_amps12(codec);
 
-                //putative_tdm_disable_6462(codec);
                 cs_8409_disable_TDM_amps12(codec);
 
-                //amps_disable_7472(codec);
                 cs_8409_disable_amps34(codec);
 
-                //putative_tdm_disable_7472(codec);
                 cs_8409_disable_TDM_amps34(codec);
-
-
-                // I think Im going to disable the following as we appear to have a stream id here
-                // but under linux we do not have a stream at all at this boot stage
 
                 if (0)
                 {
-
-                        // this is not quite correct - cs_8409_setup_TDM_amps12 will write a null stream id etc
-                        // but the actual logged version does not - although does update format
-                        // this may be because Apple is caching the stream format/id similar to linux and
-                        // at this point we have already set a null stream id - but because the above disable also
-                        // cleared the format we get a re-setup of the the format
-                        //putative_enable1_TDM_6462(codec);
                         cs_8409_setup_TDM_amps12(codec, 1, 1);
 
-                        //amps_disable2_6462(codec);
                         cs_8409_disable_amps12(codec);
 
-                        // see above notes for putative_enable1_TDM_6462
-                        //putative_enable1_TDM_7472(codec);
                         cs_8409_setup_TDM_amps34(codec, 1);
 
-                        //amps_disable2_7472(codec);
                         cs_8409_disable_amps34(codec);
 
-                        // so this does not set the channel id for node 0x03 to 0x2 but cs_8409_sync_converters_on does
-                        // is this significant??
-                        // does suggest this function reads the initial stream id then rewrites at the end
-                        //sync_converters2(codec);
                         cs_8409_sync_converters_on(codec, 1);
 
-
-                        // so this also not quite same - we actually have a stream id here on OSX
-                        // but at the boot stage dont think we have this in linux
-                        //enable2_TDM2_6462(codec);
                         cs_8409_setup_TDM_amps12(codec, 1, 1);
 
-
-                        //amps_enable2_6462(codec);
                         cs_8409_setup_amps12(codec, 0);
 
-                        // see above
-                        //enable2_TDM2_7472(codec);
                         cs_8409_setup_TDM_amps34(codec, 1);
 
-                        //amps_enable2_7472(codec);
                         cs_8409_setup_amps34(codec, 0);
 
-                        //sync_converters3(codec);
                         cs_8409_sync_converters_on(codec, 1);
 
-
-                        // I dont get this - sync_converters3 sets the stream id/channel id to non-zero
-                        // but here when we read the stream id/channel id its 0??
-                        //sync_converters4(codec);
                         cs_8409_sync_converters_off(codec, 1);
 
-                        //amps_disable3_6462(codec);
                         cs_8409_disable_amps12(codec);
 
-                        //putative_disable3_TDM_6462(codec);
                         cs_8409_disable_TDM_amps12(codec);
 
-                        //amps_disable3_7472(codec);
                         cs_8409_disable_amps34(codec);
 
-                        //putative_disable3_TDM_7472(codec);
                         cs_8409_disable_TDM_amps34(codec);
                 }
 
-
-                // this is best guess what these volume functions are doing
-                // as from the log there is no change in output volume or muting
-                // - but if already unmuted thats what you would expect
-
-                //setup_mic_vol2(codec);
-
-                //setup_intmike_vol3(codec);
                 cs_8409_intmike_volume_unmute_nouse(codec);
 
-                //setup_linein_vol3(codec);
                 cs_8409_linein_volume_unmute_nouse(codec);
 
-
-                //setup_mic_vol3(codec);
-
-                //setup_intmike_vol4(codec);
                 cs_8409_intmike_volume_unmute_nouse(codec);
 
-                //setup_linein_vol4(codec);
                 cs_8409_linein_volume_unmute_nouse(codec);
 
-
-                //setup_mic_vol3(codec);
-                //setup_input_power_nids_off(codec);
                 cs_8409_inputs_power_nids_off(codec);
 
-
-                //read_gpio_status1(codec);
-
-                //read_gpio_status2(codec);
-
-                //read_gpio_status3(codec);
-
-                // why 3 reads here - they seem to return the exact same data each time
                 retval = read_gpio_status_check(codec);
 
                 retval = read_gpio_status_check(codec);
 
                 retval = read_gpio_status_check(codec);
-
 
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 1 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
-
-                //setup_mic_vol4(codec);
-
-                //setup_intmike_vol5(codec);
                 cs_8409_intmike_volume_unmute_nouse(codec);
 
-                //setup_linein_vol5(codec);
                 cs_8409_linein_volume_unmute_nouse(codec);
 
-                //setup_mic_vol5(codec);
-
-                //setup_intmike_vol6(codec);
                 cs_8409_intmike_volume_unmute_nouse(codec);
 
-                //setup_linein_vol6(codec);
                 cs_8409_linein_volume_unmute_nouse(codec);
 
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 2 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
-
                 retval = cs42l83_headphone_sense(codec);
                 codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 3 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
-                //setup_intmike_nid1(codec);
-                cs_8409_really_update_stream_format(codec, spec->intmike_adc_nid, 1, 0, 0);
+                cs_8409_really_update_stream_format(codec, apple->model->intmike_adc_nid, 1, 0, 0);
 
-                //setup_linein_vol7(codec);
                 cs_8409_linein_volume_setup(codec, 0x27);
 
-                //setup_linein_nid1(codec);
                 cs_8409_linein_format_setup_disable(codec);
 
-                //setup_intmike_stream_conn_off_nid1(codec);
                 cs_8409_intmike_stream_conn_off(codec);
 
-                //setup_linein_stream_conn_off_nid1(codec);
                 cs_8409_linein_stream_conn_off(codec);
 
-                //setup_intmike_stream_off_nid1(codec);
                 cs_8409_intmike_stream_off_nid(codec);
 
-                //setup_linein_stream_off_nid1(codec);
                 cs_8409_linein_stream_off_nid(codec);
 
+                cs_8409_volume_set(codec, apple->model->intmike_adc_nid, 0x33);
 
-                //setup_intmike_vol10(codec);
-                cs_8409_volume_set(codec, spec->intmike_adc_nid, 0x33);
-
-                //setup_linein_vol10(codec);
-                cs_8409_volume_set(codec, spec->linein_amp_nid, 0x33);
+                cs_8409_volume_set(codec, apple->model->linein_amp_nid, 0x33);
         }
 
         codec_dbg(codec, "command cs_8409_boot_setup_real end\n");
@@ -2562,45 +1832,32 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
         return 0;
 }
 
-
 static void cs_8409_play_real(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-
-        // so I have seen an UNSOL response in cs_8409_playstop_real
-        // which suggests need to block responses here
-        spec->block_unsol = 1;
-
+        apple->block_unsol = 1;
 
         codec_dbg(codec, "command cs_8409_play_real start\n");
 
-
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
-
 
         play_setup_TDM_amps12(codec, 1);
 
         play_setup_amps12(codec);
 
-
         play_setup_TDM_amps34(codec);
 
         play_setup_amps34(codec);
 
-
         play_sync_converters_on(codec);
-
 
         cs_8409_perform_external_device_unsolicited_responses(codec);
 
-        spec->block_unsol = 0;
-
+        apple->block_unsol = 0;
 
         codec_dbg(codec, "command cs_8409_play_real end\n");
-
 }
-
 
 static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
 {
@@ -2616,12 +1873,9 @@ static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
 
         playstop_disable_TDM_amps34(codec);
 
-        // for some reason Apple duplicates the amp disable here??
-
         playstop_disable_amps12(codec);
 
         playstop_disable_amps34(codec);
-
 
         codec_dbg(codec, "cs_8409_amps_disable_streaming end\n");
 }
@@ -2629,58 +1883,40 @@ static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
 static void cs_8409_playstop_real(struct hda_codec *codec)
 {
         struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-
-        // so I have seen an UNSOL response in cs_8409_playstop_real
-        // which suggests need to block responses here
-        spec->block_unsol = 1;
-
+        apple->block_unsol = 1;
 
         codec_dbg(codec, "command cs_8409_playstop_real start\n");
 
-
         cs_8409_amps_disable_streaming(codec);
 
-
-        if (!spec->capturing) {
+        if (!apple->capturing) {
+                if (spec) {
+                        cancel_delayed_work_sync(&spec->i2c_clk_work);
+                        cs8409_disable_i2c_clock(codec);
+                }
                 hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D3);
 
-                // weird - why set the inputs to powered off when stop playing??
                 cs_8409_inputs_power_nids_off(codec);
         }
 
-
         cs_8409_perform_external_device_unsolicited_responses(codec);
 
-        spec->block_unsol = 0;
-
+        apple->block_unsol = 0;
 
         codec_dbg(codec, "command cs_8409_playstop_real end\n");
 }
 
-
 static void cs_8409_capture_real(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-
-        // so I have seen an UNSOL response in cs_8409_playstop_real
-        // which suggests need to block responses here
-        spec->block_unsol = 1;
-
+        apple->block_unsol = 1;
 
         codec_dbg(codec, "command cs_8409_capture_real start\n");
 
-
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
-
-
-        // NOTE - there are big ordering issues here
-        //        - here we setup the speaker output before the internal mike
-        //        - this maybe because Quicktime defaults to enabling play when recording
-        //        unfortunately looks as tho linux tends to open the capture stream before the playback stream
-        //        - so going to ignore this here
-
 
         cs_8409_inputs_power_nids_on(codec);
 
@@ -2692,125 +1928,67 @@ static void cs_8409_capture_real(struct hda_codec *codec)
         cs_8409_intmike_volume_unmute(codec);
         cs_8409_linein_volume_unmute(codec);
 
-        // so here we get AMP_GAIN_MUTE setups but nothing changes
-        // - so either this is a volume update with no change or unmute with no change
-        // - which to do with??
-        //cs_8409_intmike_volume_setup - (no change)
-        //cs_8409_linein_volume_setup - (no change)
-
-
         cs_8409_perform_external_device_unsolicited_responses(codec);
 
-        spec->block_unsol = 0;
-
+        apple->block_unsol = 0;
 
         codec_dbg(codec, "command cs_8409_capture_real end\n");
-
 }
 
 static void cs_8409_intmike_stream_reset_nid_on(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
 
-	// OK dont get this  - we turn the stream back on for the internal mike
-	// - but assume pin is OK??
-	// now think these 2 functions are resetting to original state - which happens
-	// to be stream on for intmike and stream off for linein
-	// NOT PROPERLY FUNCTIONAL YET!!!!!
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000010); // 0x02270610
-
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000010);
 }
 
 static void cs_8409_linein_stream_reset_nid_off(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D0);
 
-	// OK dont get this  - we turn the stream off for the linein
-	// - but assume pin is OK??
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02370600
-
+        snd_hda_codec_write(codec, apple->model->linein_amp_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 }
-
 
 static void cs_8409_capturestop_real(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-
-        // so I have seen an UNSOL response in cs_8409_playstop_real
-        // which suggests need to block responses here
-        spec->block_unsol = 1;
-
+        apple->block_unsol = 1;
 
         codec_dbg(codec, "command cs_8409_capturestop_real start\n");
-
 
         cs_8409_intmike_stream_conn_off(codec);
         cs_8409_linein_stream_conn_off(codec);
 
-        // this I think is re-setting to pre-capture state
-        // THIS NEEDS FIXING!!!
         cs_8409_intmike_stream_reset_nid_on(codec);
         cs_8409_linein_stream_reset_nid_off(codec);
-
 
         cs_8409_intmike_volume_set(codec, 0x27);
         cs_8409_intmike_volume_mute(codec);
 
-	// we also reset the pin - however no change to volume or unmute
-	// so cant say if should just set unmute or set volume to 0
-	// just choosing one
-	cs_8409_volume_set(codec, spec->intmike_nid, 0x00);
-
+	cs_8409_volume_set(codec, apple->model->intmike_nid, 0x00);
 
         cs_8409_intmike_format_setup_disable(codec);
-
 
         cs_8409_linein_volume_set(codec, 0x27);
         cs_8409_linein_volume_mute(codec);
 
-	// we also reset the pin - however no change to volume or unmute
-	// so cant say if should just set unmute or set volume to 0
-	// just choosing one
-	cs_8409_volume_set(codec, spec->linein_nid, 0x00);
-
+	cs_8409_volume_set(codec, apple->model->linein_nid, 0x00);
 
         cs_8409_linein_format_setup_disable(codec);
 
-
         cs_8409_inputs_power_nids_off(codec);
-
-
-        // using Quicktime we get a play disable when we stop recording
-        //cs_8409_sync_converters_off
-        //cs_8409_disable_amps12
-        //cs_8409_disable_TDM_amps12
-        //cs_8409_disable_amps34
-        //cs_8409_disable_TDM_amps34
-        //cs_8409_disable_amps12
-        //cs_8409_disable_amps34
-
 
         cs_8409_perform_external_device_unsolicited_responses(codec);
 
-        spec->block_unsol = 0;
-
+        apple->block_unsol = 0;
 
         codec_dbg(codec, "command cs_8409_capturestop_real end\n");
 }
-
-
-// this is the function which handles unsolicited responses
-// - which seem to be enabled by default on the 8409 and set to be from GPIO pin 1
-// which seems to be handling the cs42l83
 
 static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec);
 static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec);
@@ -2837,27 +2015,17 @@ static void cs_8409_external_device_unsolicited_response(struct hda_codec *codec
                 codec_dbg(codec, "cs_8409_external_device_unsolicited_response - interrupt set\n");
         }
 
-        // so retval_int is a bit shifted combination of a number of primary interrupt status registers
-
         retval_int = cs_8409_read_status_and_clear_interrupt(codec);
 
-        // and ret_disambig is the same bit shifted combination of a number of primary interrupt mask registers
-
         ret_disambig = cs42l83_disambiguate_ur_from_int(codec);
-
-        // move prints to after so not spaced by other prints
 
         codec_dbg(codec, "cs_8409_external_device_unsolicited_response - UNSOL interrupt 0x%08x\n",retval_int);
 
         codec_dbg(codec, "cs_8409_external_device_unsolicited_response - UNSOL disambig  0x%08x\n",ret_disambig);
 
-        // determine masked interrupts
-
         int_masked = (ret_disambig & retval_int);
 
         codec_dbg(codec, "cs_8409_external_device_unsolicited_response - UNSOL masked    0x%08x\n",int_masked);
-
-        // determine unmasked interrupts
 
         int_response = ((~ret_disambig) & retval_int);
 
@@ -2867,9 +2035,6 @@ static void cs_8409_external_device_unsolicited_response(struct hda_codec *codec
 
         codec_dbg(codec, "cs_8409_external_device_unsolicited_response - UNSOL number interrupt actions %d\n", intcnt);
 
-
-        // do we call a mapping function here??
-
         if (int_response != 0) {
                 if (perform)
                         cs_8409_interrupt_action(codec, int_response);
@@ -2877,10 +2042,8 @@ static void cs_8409_external_device_unsolicited_response(struct hda_codec *codec
         else
                 codec_dbg(codec, "cs_8409_external_device_unsolicited_response - UNSOL NO unmasked interrupt\n");
 
-
         return;
 }
-
 
 static void cs_8409_check_status(struct hda_codec *codec, int msleeptim, int trycount)
 {
@@ -2902,8 +2065,6 @@ static void cs_8409_check_status(struct hda_codec *codec, int msleeptim, int try
         codec_dbg(codec, "cs_8409_check_status end\n");
 }
 
-// another new function for booting with headset plugged in
-// for some reason UNSOL responses seem disabled at the point of boot_setup_real we need this
 static int cs_8409_wait_for_interrupt(struct hda_codec *codec, int msleeptim, int trycount)
 {
         int retval = 0;
@@ -2932,7 +2093,6 @@ static int cs_8409_wait_for_interrupt(struct hda_codec *codec, int msleeptim, in
         return 0;
 }
 
-
 static int cs42l83_read_status_and_clear_interrupt(struct hda_codec *codec);
 
 static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
@@ -2942,8 +2102,6 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
         int status = 0;
         int loopmax = 11;
         int loopcnt = 0;
-
-        // AppleHDAFunctionGroupCS8409::readStatusAndClearInterrupt
 
         codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt start\n");
 
@@ -2955,14 +2113,8 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
                 return 0;
         }
 
-        // so this function causes an unsol response because of clearing the interrupt
-        // what this means is we need to add a check in the unsol response callbacks
-        // to ignore GPIO 1 changes from 0 to 1 - 1 seems to be the default
-        // and a 1 to 0 transition means interrupt has been triggered
-
         while (1)
         {
-
                 status = cs42l83_read_status_and_clear_interrupt(codec);
                 retint |= status;
 
@@ -2985,11 +2137,7 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
                         break;
                 }
 
-                // so this code definitely has a 10 IOSleep sleep call ie 10 ms
-                // but from the logs it is much closer to 50 ms
-                //usleeprange(10000,12000);
                 msleep(10);
-
         }
 
         codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt 0x%08x end\n",retint);
@@ -3004,63 +2152,17 @@ static int cs42l83_read_status_and_clear_interrupt(struct hda_codec *codec)
         int retval_det2;
         int retval_cdc;
 
-        // AppleHDATDM_CS42L83::readStatusAndClearInterrupt
-
-        // so I think Ive finally figured whats going on with interrupts and the 8409
-        // cs42l83 interrupts trigger a state change on GPIO pin 1 which is set to
-        // trigger an Unsolicited Response (UR) (enableGPIforUR function)
-        // so we get a UR from high(1) (default) to low(0) when the interrupt is set
-        // plus a UR from low(0) to high(1) when the interrupt is cleared
-        // interrupt clearing seems to be triggered by reading registers in this routine (hence the name)
-        // Im now pretty certain 0x1b7b and 0x1b7c indicate which interrupt of
-        // 0x1b79 and 0x1b7a (Detect Interrupt Mask 1 and Detect Interrupt Mask 2)
-        // was triggered
-
-        // Im suspecting the 0x1b7b (maybe 0x1b7c) which are undocumented
-        // - the other registers seem to be flagged as status registers
-        // 0x1b7b is listed in figure 4-45 as an interrupt register but otherwise undocumented!!
-
-        // moved to above
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
-
-        // note that a lot of i2cPagedRead followed by i2cPagedWrite are likely AppleHDATDMDevice::maskWriteReg
-        // ie read from register and mask of bits and set certain bits without affecting others
-        // we do not know the mask being used from the HDA commands!!
-
-        // finally know what ASP refers to in lot of Cirrus docs - Audio Serial Port
-
-        // register 0x1b7b - this is undocumented for 42l42 but labelled in fig 4-45 as Detect Interrupt 1 Status
-        //                   Detect Interrupt 1 Status
-        //                   value 0x40 (TIP_SENSE_PLUG interrupt from 0xa0 TIP_SENSE_PLUG unmasked)
-        // register 0x1b7c - this is undocumented for 42l42 (reserved)
-        //                   Detect Interrupt 2 Status
-        //                   value 0x00 (none ie inverse of 0xff state of 0x1b7a)
-        // register 0x1308 - Codec Interrupt Status
-        //                   value 0x01 - Headset disabled, Powered down
-        // register 0x1301 - ADC Overflow Interrupt Status
-        // register 0x1302 - Mixer Interrupt Status
-        // register 0x1303 - SRC Interrupt Status
-        // register 0x1304 - ASP RX Interrupt Status
-        // register 0x1305 - ASP TX Interrupt Status
-        // register 0x130b - SRC Partial Lock Interrupt Status
-        // register 0x130d - VP Monitor Interrupt Status
-        // register 0x130e - PLL Lock Interrupt Status
-        // register 0x130f - Tip/Ring Sense Plug/Unplug Interrupt Status
-        //                   value 0x00
-
 
         codec_dbg(codec, "cs42l83_read_status_and_clear_interrupt start\n");
 
-        // note that these functions contain power on/power off calls
+        retval_det1 = cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS);
 
-        retval_det1 = cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS); // snd_hda
+        retval_det2 = cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
 
-        retval_det2 = cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS); // snd_hda
-
-        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_STATUS); // snd_hda
+        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_STATUS);
 
         cs42l83_clear_irq_status_regs(codec, false);
-
 
         codec_dbg(codec, "cs42l83_read_status_and_clear_interrupt end\n");
 
@@ -3084,27 +2186,15 @@ static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec)
         int retval_cdc;
         int retval;
 
-        // from AppleHDAFunctionGroupCS8409::externalDeviceUnsolicitedResponse
-
-        // AppleHDATDM_CS42L83::disambiguateURfromINT
-
         hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
-
-        // register 0x1b79 - Detect Interrupt Mask 1
-        //                   value 0xa0 TIP_SENSE_PLUG unmasked
-        // register 0x1b7a - Detect Interrupt Mask 2
-        //                   value 0xff all masked
-        // register 0x131b - Codec Interrupt Mask
-        //                   value 0x3 all masked
 
         codec_dbg(codec, "cs42l83_disambiguate_ur_from_int start\n");
 
+        retval_det1 = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK);
 
-        retval_det1 = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK); // snd_hda
+        retval_det2 = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 
-        retval_det2 = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK); // snd_hda
-
-        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK); // snd_hda
+        retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK);
 
         codec_dbg(codec, "cs42l83_disambiguate_ur_from_int end\n");
 
@@ -3115,14 +2205,10 @@ static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec)
         if (retval_cdc < 0)
                 retval_cdc = 0xff;
 
-        // there is a bunch of code here presumably figuring out what happened
-
         retval = 0;
         retval = ((retval_det1 & 0xff) << 16) | ((retval_det2 & 0xff) << 8) | (retval_cdc & 0xff);
         return retval;
-
 }
-
 
 void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 {
@@ -3131,72 +2217,37 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 
         codec_dbg(codec, "cs42l83_set_power_state_on start\n");
 
-        // likely in AppleHDATDM_CS42L83::enable
-        // (only place AppleHDATDM_CS42L83::setPowerState is called from is AppleHDATDM_CS42L83::enable)
-        // AppleHDATDM_CS42L83::setPowerState
-
-        // register 0x1101 - Power Down Control 1
-        // register 0x130b - SRC Partial Lock Interrupt Status
-
-        // seems to me this powers on either the input path ie mike (instate=1)
-        // or output path ie headphones (instate=0)
-
-        // I think that the use of cs_8409_vendor_i2cWriteMask means that we can
-        // call this function multiple times and set both input and output power on
-        // because only the bits in the mask are affected
-
-//      codec headphone (digital in/audio out)
-
-
-//      codec capture (audio in/digital out)
-
-
         if (instate)
         {
-                // power setup for codec (0x01) and output (0x80)
-
-                // this converts 0xfe to 0x7e (or 0x96 to 0x16)
-                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x81, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x81, 0x0);
 
                 loopcnt = 0;
                 while (loopcnt < 0x14)
                 {
-                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS); // snd_hda
+                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS);
                         if (retval >= 0 && (retval & 0x1) == 0x1)
                                 break;
                         loopcnt++;
                         msleep(2);
                 }
 
-                // power setup for ADC (0x04)
-
-                // this converts 0x7e to 0x7a (or 0x16 to 0x12)
-                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x04, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x04, 0x0);
         }
         else
         {
-                // power setup for codec (0x01), input (0x40) and mixer (0x20)
-
-
-                // this converts 0xfe to 0x9e
-                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x61, 0x0); // snd_hda
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x61, 0x0);
 
                 loopcnt = 0;
                 while (loopcnt < 0x14)
                 {
-                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS); // snd_hda
+                        retval = cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_STATUS);
                         if (retval >= 0 && (retval & 0x4) == 0x4)
                                 break;
                         loopcnt++;
                         msleep(2);
                 }
 
-                // power setup for headphone (0x08)
-
-
-                // this converts 0x9e to 0x96
-                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x08, 0x0); // snd_hda
-
+                cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, 0x08, 0x0);
         }
 
         codec_dbg(codec, "cs42l83_set_power_state_on end\n");
@@ -3204,466 +2255,247 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 
 static void cs42l83_headset_amp_setup_TDM_sample_rate(struct hda_codec *codec)
 {
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200);
 
-
-        // we need to use proper masked versions here - in particular for register 1 which seems to be enabling the Audio Serial Port
-        // for the subsystems and bits 0x7f need to pass thro here
-
-        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200); // coef write mask 25
-
-        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL3, 0x0007 | 0x0042, 0x0042); // coef write mask 3898
-        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL2, 0x01ff | 0x10ff, 0x10ff); // coef write mask 3904
-
+        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL3, 0x0007 | 0x0042, 0x0042);
+        cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL2, 0x01ff | 0x10ff, 0x10ff);
 }
 
 static void cs42l83_headset_amp_setup_TDM_proper(struct hda_codec *codec, int full)
 {
         int ret_coef0 = 0;
-        int new_coef0 = 0;
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
-
 
         if (full)
-        {
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 3810
-                new_coef1 = (ret_coef1 & 0xffff); // not clear what this is setting - no difference between read and write so far
-                                        // however if used in different places the actual value may be different
-                codec_dbg(codec, "masked cs42l83_headset_amp_setup_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
+                cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0, 0);
 
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 3814
-        }
+        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_RATE1, 0xaaaa);
+        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_NULL_INS_RMV, 0x0100);
 
-        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_RATE1, 0xaaaa); // coef write mask 3819
-        cs8409_vendor_coef_set_locked(codec, ASP2_Tx_NULL_INS_RMV, 0x0100); // coef write mask 3825
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x0800);
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x0820);
 
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1); //   coef read 3832
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x0800); //   coef write 3836
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2); //   coef read 3840
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x0820); //   coef write 3844
+        if (full) {
+                ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
+                cs8409_vendor_coef_get_locked(codec, CS8409_ASP2_CLK_CTRL2);
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL2, 0x10ff);
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
+                if (ret_coef0 >= 0)
+                        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0 | 0x2000);
 
-        if (full)
-        {
-                ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3848
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3852
-                cs8409_vendor_coef_get_locked(codec, CS8409_ASP2_CLK_CTRL2); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef read 3856
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL2, 0x10ff); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3860
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 3864
-                // NOTA BENE - here we update from 0x9000 to 0xb000 - which is then never removed - even after unplugging headphones!!
-                new_coef0 = ret_coef0 | 0x2000;
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, new_coef0); // AppleHDATDMBusManagerCS8409::setupTDMPath  coef write 76
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL1, 0x8000); // coef write mask 3868
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL3, 0x0040); // coef write mask 3874
-
-                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0xa800); // coef write mask 3880
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280); // coef write mask 3886
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL1, 0x8000);
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL3, 0x0040);
+                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0xa800);
+                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280);
 
                 cs42l83_headset_amp_setup_TDM_sample_rate(codec);
-
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); //   coef read 3910
-
-                new_coef1 = (ret_coef1 & 0xffff) | 0x40;
-                codec_dbg(codec, "masked cs42l83_headset_amp_setup_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); //   coef write 3914
+                cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0x0040);
         }
-
 
         tdm_in_use(codec, 1);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3987
-
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 3991
-
-        new_coef71 = (ret_coef71 & 0xffff) | 0x800f;
-        codec_dbg(codec, "masked play_setup_TDM_proper_full_headphone coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 3995
-
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 3998
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f, 0x800f);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 }
 
 static void cs43l83_headset_amp_format_setup(struct hda_codec *codec, int set_stream_id, int full)
 {
-
         codec_dbg(codec, "cs43l83_headset_amp_format_setup set_stream_id %d full %d\n", set_stream_id, full);
-
 
         if (set_stream_id)
         {
-
-                // using the stored stream parameters update nid 0x0a stream parameters
-                // we have limited the allowed formats so should only have working formats here
                 cs_8409_really_update_stream_format(codec, 0x0a, 1, 2, 0);
         } else {
-               snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00a70600
+               snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
         }
 
         cs42l83_headset_amp_setup_TDM_proper(codec, full);
 
-
-
-        snd_hda_codec_write(codec, 0x2c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x000000c0); // 0x02c707c0
-
+        snd_hda_codec_write(codec, 0x2c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x000000c0);
 }
 
 static void cs_8409_headset_amp_disable_TDM_proper(struct hda_codec *codec, int full)
 {
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x8800);
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x8820);
 
-        // AppleHDATDMBusManagerCS8409::disableTDMPath
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1); //   coef read 2411
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x8800); //   coef write 2415
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2); //   coef read 2419
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x8820); //   coef write 2423
-
-        if (full)
-        {
-                // AppleHDATDMBusManagerCS8409::disableTDMPath
-                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800 | 0x0000, 0x0000); // coef write mask 2185
-
-                // AppleHDATDMBusManagerCS8409::disableTDMPath
-                ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 2191
-
-                new_coef1 = (ret_coef1 & 0xffbf); // clear our 0x40 bit
-                codec_dbg(codec, "masked cs42l83_headset_amp_disable_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 2195
+        if (full) {
+                cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0x0000);
+                cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
         }
-
 
         tdm_in_use(codec, 301);
 
-        if (full)
-        {
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000); //   coef write 2452
-
+        if (full) {
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
                 snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00000000);
+        } else {
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+                cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK);
+                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f);
+                snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
         }
-        else
-        {
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2624
-
-                ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 2628
-
-                new_coef71 = (ret_coef71 & 0xffff); // why doesnt this really disable this here??
-                codec_dbg(codec, "masked cs42l83_headset_amp_disable_TDM_proper coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-                cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 2632
-
-                snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 2635
-
-        }
-
 }
 
 static void cs_8409_headset_amp_format_setup_disable(struct hda_codec *codec, int full)
 {
-
         codec_dbg(codec, "cs_8409_headset_amp_format_setup_disable full %d\n", full);
 
         cs_8409_headset_amp_disable_TDM_proper(codec, full);
 
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
+        snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x00a70600
+        snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
 
-        snd_hda_codec_write(codec, 0x0a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x00a20000
-
-
-        snd_hda_codec_write(codec, 0x2c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x02c70700
-
+        snd_hda_codec_write(codec, 0x2c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
-
 
 static void cs42l83_headset_mike_format_setup_enable(struct hda_codec *codec, int nullformat, int full)
 {
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
-
-
-        if (nullformat)
-        {
-                // note that 0x4031 is Apples fixed format - but this is for plugin stage when we have
-                // not defined any format yet so just use it - we overwrite below when actually play
-                snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004031); // 0x01a24031
+        if (nullformat) {
+                snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00004031);
                 if (full)
-                        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000010); // 0x01a70610
-        }
-        else
-        {
+                        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000010);
+        } else {
                 if (full)
                         cs_8409_really_update_stream_format(codec, 0x1a, 1, 2, 0);
                 else
                         cs_8409_really_update_stream_format(codec, 0x1a, 1, 0, 0);
         }
 
-        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_RATE1, 0xaccc); // coef write mask 12272
-        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_NULL_INS_RMV, 0x0001); // coef write mask 12278
+        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_RATE1, 0xaccc);
+        cs8409_vendor_coef_set_locked(codec, ASP2_Rx_NULL_INS_RMV, 0x0001);
 
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 12285
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x0800); //   coef write 12289
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 12293
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x0820); //   coef write 12297
-
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x0800);
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x0820);
 
         tdm_in_use(codec, 201);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12370
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 12374
-
-        new_coef71 = (ret_coef71 & 0xffff);
-        codec_dbg(codec, "masked cs42l83_headset_mike_format_setup_enable coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 12378
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 12381
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK);
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 
         if (full)
-        {
-
-
-                snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x03c70720
-        }
-
+                snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020);
 }
 
 static void cs42l83_headset_mike_format_setup_disable(struct hda_codec *codec)
 {
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
-
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 13141
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800); //   coef write 13145
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 13149
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820); //   coef write 13153
-
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800);
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820);
 
         tdm_in_use(codec, 202);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13226
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 13230
+        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        new_coef71 = (ret_coef71 & 0xffff);
-        codec_dbg(codec, "masked cs42l83_headset_mike_format_setup_disable coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
+        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 13234
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 13237
-
-
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
-
-        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x01a70600
-
-        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x01a20000
-
-
-
-        snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x03c70700
-
+        snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
-
-// NOTE - the following routines NOT fixed up yet - currently not used!!
-
-
-// NOTE - end of unfixed routines
-
 
 static void cs42l83_headset_amp_disable_and_mike_disable_TDM_proper(struct hda_codec *codec)
 {
-        int ret_coef1 = 0;
-        int new_coef1 = 0;
-        int ret_coef71 = 0;
-        int new_coef71 = 0;
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800);
+        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
+        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820);
 
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1); //   coef read 10459
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800); //   coef write 10463
-        cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2); //   coef read 10467
-        cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820); //   coef write 10471
-
-        // this section is actually disabling the headset amp TDM setup
-
-        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800 | 0x0000, 0x0000); // coef write mask 10475
-
-        ret_coef1 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef read 10481
-
-        new_coef1 = (ret_coef1 & 0xffbf);
-        codec_dbg(codec, "masked cs42l83_headset_amp_disable_and_mike_disable_TDM_proper coef 0x01 update 0x%04x 0x%04x \n", ret_coef1, new_coef1);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, new_coef1); // AppleHDATDMBusManagerCS8409::disableTDMPath  coef write 10485
-
-        // end of section disabling the headset amp TDM setup
-
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0x0000);
+        cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
 
         tdm_in_use(codec, 401);
 
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10494
-
-
-        ret_coef71 = cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef read 10498
-
-        new_coef71 = (ret_coef71 & 0xffff); // I dont get this - it doesnt seem to change this at all - but this is for output 0x800f (headphones) or 0x400f (amps)
-        codec_dbg(codec, "masked cs42l83_headset_amp_disable_and_mike_disable_TDM_proper coef 0x71 update 0x%04x 0x%04x \n", ret_coef71, new_coef71);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, new_coef71); // AppleHDATDMBusManagerCS8409::configureTDMUR  coef write 10502
-
-
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6 ); // AppleHDATDMBusManagerCS8409::configureTDMUR  write verb 10505
-
+        cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
+        cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00b6);
 }
 
 static void cs42l83_headset_amp_disable_and_mike_format_setup_disable(struct hda_codec *codec)
 {
-
         cs42l83_headset_amp_disable_and_mike_disable_TDM_proper(codec);
 
-        // note this means the cached stream data in the hda_cvt_setup struct will now be inconsistent
-        // we need to ensure any further stream format re-update MUST be a forced update
-        // still not clear if should be calling eg __snd_hda_codec_cleanup_stream
+        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x01a70600
+        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
 
-        snd_hda_codec_write(codec, 0x1a, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000); // 0x01a20000
-
-        snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000); // 0x03c70700
-
+        snd_hda_codec_write(codec, 0x3c, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
 }
-
 
 static void cs_8409_linein_format_setup_enable(struct hda_codec *codec)
 {
-        int ret_coef9 = 0;
-        int new_coef9 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-        // theres some weird issue here
-        // index 0x0009 has bit 0x0080 set only after an unplug event with headset with mike
-        // but then never seems to be turned off!!!
-
-        // 0x45 -> 0x23 is line input
-
-
-        // now updated to not write the Apple format but use my format setting routines
-        // (remember we have limited the allowed formats to acceptable ones)
-        // note that apparently we can set the format with the nid powered down but for setting the
-        // stream id the nid has to be powered up
-        // we may wish to ignore the power down here - because we reactivate the nid only a few steps
-        // later
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D0);
-
-
-        // using the stored stream parameters update nid 0x23 stream parameters
-        // we have limited the allowed formats so should only have working formats here
-        cs_8409_really_update_stream_format(codec, spec->linein_amp_nid, 1, 1, 0);
-
-
-        hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
-
-
-        ret_coef9 = cs8409_vendor_coef_get_locked(codec, CS8409_DMIC_CFG); // AppleHDAWidgetCS8409::setConnectionSelect  coef read 10563
-        //new_coef9 = ret_coef9 | 0x80; // I dont get this bit set - see above
-        new_coef9 = ret_coef9 | spec->reg9_linein_dmic_mo; // I dont get this bit set - see above
-        codec_dbg(codec, "masked cs_8409_linein_format_setup_enable coef 0x09 update 0x%04x 0x%04x \n", ret_coef9, new_coef9);
-        cs8409_vendor_coef_set_locked(codec, CS8409_DMIC_CFG, new_coef9); // AppleHDAWidgetCS8409::setConnectionSelect  coef write 10567
-        snd_hda_codec_write(codec, spec->linein_amp_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000); // 0x02370100
-
+        hda_set_node_power_state(codec, model->linein_amp_nid, AC_PWRST_D0);
+        cs_8409_really_update_stream_format(codec, model->linein_amp_nid, 1, 1, 0);
+        hda_set_node_power_state(codec, model->linein_amp_nid, AC_PWRST_D3);
+        snd_hda_codec_write(codec, model->linein_amp_nid, 0, AC_VERB_SET_CONNECT_SEL, 0x00000000);
 }
 
 static void cs_8409_linein_stream_on_nid(struct hda_codec *codec)
 {
-        int reg_coef82 = 0;
-        int new_coef82 = 0;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+        const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 
-        struct cs8409_spec *spec = codec->spec;
+        if (!model)
+                return;
 
-        reg_coef82 = cs8409_vendor_coef_get_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL); //   coef read 10584
-
-        new_coef82 = (reg_coef82 | spec->reg82_linein_dmic_scl);
-        codec_dbg(codec, "masked cs_8409_linein_stream_on_nid coef 0x0082 update 0x%04x 0x%04x \n", reg_coef82, new_coef82);
-
-        cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, new_coef82); //   coef write 10588
-
-
-        snd_hda_codec_write(codec, spec->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020); // 0x04570720
-
-
+        cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL,
+                                  model->reg82_linein_dmic_scl,
+                                  model->reg82_linein_dmic_scl);
+        snd_hda_codec_write(codec, model->linein_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000020);
 }
 
 static void cs_8409_intmike_stream_conn_off_disable(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
-        // more weird issue here
-        // index 0x0009 has bit 0x0100 set only after an unplug event with headset with mike
-        // it is reset
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
 
-        // 0x44 -> 0x22 is internal (I think) mike input (macbook pro)
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D3);
 
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
-
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02270600
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
-        // this is NOT from setConnectionSelect - unknown where from
-        // very not clear what this does - it appears as part of the multiple disable/enables
-        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100, 0x0100); // coef write mask 10604
-
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100, 0x0100);
 }
-
 
 static void cs_8409_intmike_stream_conn_off_enable(struct hda_codec *codec)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        struct cs8409_spec *spec = codec->spec;
+        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
 
-        snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001); // 0x04770301
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D0);
 
+        snd_hda_codec_write(codec, apple->model->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D0);
+        hda_set_node_power_state(codec, apple->model->intmike_adc_nid, AC_PWRST_D3);
 
-        snd_hda_codec_write(codec, spec->intmike_adc_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000); // 0x02270600
-
-        hda_set_node_power_state(codec, spec->intmike_adc_nid, AC_PWRST_D3);
-
-        // this is NOT from setConnectionSelect - unknown where from
-        // very not clear what this does - it appears as part of the multiple disable/enables
-        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100 | 0x0000, 0x0000); // coef write mask 10684
-
+        cs8409_vendor_coef_update(codec, CS8409_DMIC_CFG, 0x0100 | 0x0000, 0x0000);
 }
-
 
 static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
-
-        // for some very strange reason we setup a 4 channel format after unplug of headset with mike
-
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         cs_8409_intmike_format_setup_enable(codec, 0x4033, 1);
 
@@ -3677,7 +2509,6 @@ static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
 
         cs_8409_linein_stream_on_nid(codec);
 
-
         cs_8409_intmike_stream_conn_off_disable(codec);
 
         cs_8409_linein_stream_conn_off(codec);
@@ -3686,13 +2517,11 @@ static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
 
         cs_8409_linein_stream_off_nid(codec);
 
-
-        cs_8409_really_update_stream_format(codec, spec->intmike_adc_nid, 1, 0, 0);
+        cs_8409_really_update_stream_format(codec, apple->model->intmike_adc_nid, 1, 0, 0);
 
         cs_8409_linein_volume_setup(codec, 0x27);
 
         cs_8409_linein_format_setup_disable(codec);
-
 
         cs_8409_intmike_stream_conn_off_enable(codec);
 
@@ -3701,7 +2530,6 @@ static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
         cs_8409_intmike_stream_off_nid(codec);
 
         cs_8409_linein_stream_off_nid(codec);
-
 
         cs_8409_intmike_volume_mute(codec);
 
@@ -3712,29 +2540,16 @@ static void cs_8409_intmike_linein_resetup(struct hda_codec *codec)
         cs_8409_linein_volume_unmute(codec);
 
         cs_8409_inputs_power_nids_off(codec);
-
 }
 
-
-// this is where we need to decode the actions to be taken
-// note that the button interrupts are undocumented for the cs42l42 (reserved)
-// not yet clear which one is up and which one is down!!
-// so after button detect 0x1b7b is 0x14 and 0x1b7c is 0x0a
-// for 0x1b7b 0x14 are reserved bits for cs42l42 - but the 0x04 only seen on detection
-// actual button presses are 0x01, 0x02 and button release 0x10
-// for 0x1b7c 0x02 is a short release for buttons, 0x08 is reserved
-// the mask bits for 0x1b7a seem to be 0xe7 for buttons defining 0x08 as the button detect interrupt
-// (0x1b79 is mask, 0x1b7b status; 0x1b7a is mask, 0x1b7c is presumed status, 0x131b is mask, 0x1308 status
-//  0x1320 is mask, 0x130f status)
 #define TIP_SENSE_PLUG 0x400000
 #define TIP_SENSE_UNPLUG 0x200000
 #define BUTTON_DOWN_PRESS 0x10000
 #define BUTTON_UP_PRESS 0x20000
 #define BUTTON_RELEASE 0x100000
-// pressing the play/pause button on earbuds yields 0x100 on down and 0x200 on up
 #define BUTTON_TOGGLE_DOWN_PRESS 0x100
 #define BUTTON_TOGGLE_UP_PRESS 0x200
-#define BUTTON_DETECT_MAIN 0x1800  // we only see 0x800 but the mask allows for these 2 bits
+#define BUTTON_DETECT_MAIN 0x1800
 #define BUTTON_DETECT_MASK 0x60
 #define BUTTON_DETECT1 0x40
 #define BUTTON_DETECT2 0x20
@@ -3754,18 +2569,13 @@ static void cs_8409_headset_button_detect_event(struct hda_codec *codec);
 static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons);
 static void cs_8409_plugin_event_continued(struct hda_codec *codec);
 
-
 static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
 {
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
         int update_jacks = 0;
-        struct cs8409_spec *spec = codec->spec;
 
-        // so if Im analyzing the Dell code correctly
-        // I think we should only do the snd_hda_jack_report_sync after all jack detection
-        // plus all nid mute/unmute and widget output/input enable
-        // because the Dell code first does tip sense, then (if wanted) jack type detection
-        // then runs snd_hda_jack_unsol_event which does any callbacks
-        // and finally the snd_hda_jack_report_sync
+        if (!apple)
+                return;
 
         /*
          * Draining multiple CS42L83 status reads can coalesce a stale
@@ -3776,7 +2586,7 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
          */
         if ((int_response & TIP_SENSE_UNPLUG) &&
             (int_response & BUTTON_DETECT_MAIN) &&
-            spec->jack_present == 1 && spec->have_mike) {
+            apple->jack_present == 1 && apple->have_mike) {
                 int sense = cs42l83_headphone_sense(codec);
 
                 if (sense >= 0 && (sense & 0x80)) {
@@ -3797,11 +2607,6 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - unplug\n");
                 cs_8409_cs42l83_mark_jack(codec);
                 cs_8409_headset_unplug_event(codec);
-                // so although this more consistent with linux way (all automute etc callbacks done before report sync)
-                // it seems we need to update the linux user side before doing the amp reset when playing
-                // with cs_8409_cs42l83_jack_report_sync here there is a few 10s milliseconds period where get anomalous volume
-                // because we start playing through the amps while linux user side still says its headphone output
-                // - this may be because updating the linux user side takes a little while
         }
         else if ((int_response & HSDET_AUTO_DONE) == HSDET_AUTO_DONE)
         {
@@ -3809,20 +2614,13 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
 
                 cs_8409_headset_type_detect_event(codec);
 
-                // and this is where life gets really complicated
-                // if we have a mike we do a button detect - but that leads to an unsolicited response
-                // so we only continue here I think if we dont have a mike
-                if (!(spec->have_mike)) {
+                if (!(apple->have_mike)) {
                         cs_8409_cs42l83_mark_jack(codec);
                         cs_8409_plugin_event_continued(codec);
                         dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - headset detect no mike jack_report_sync\n");
                         cs_8409_cs42l83_jack_report_sync(codec);
                 }
         }
-        // not clear what test is here - but this should check what we see - one button interrupt seems to be activated
-        // when doing the button detect
-        // not sure what the exact button interrupt is - we get 0x140800
-        // so the button detect interrupt is 0x0800 - the 0x140000 are actual button interrupts (undocumented for cs42l42)
         else if (int_response & BUTTON_DETECT_MAIN)
         {
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - buttons detected\n");
@@ -3834,7 +2632,6 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
 
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button detect jack_report_sync\n");
                 cs_8409_cs42l83_jack_report_sync(codec);
-
         }
         else if (((int_response & BUTTON_UP_PRESS) == BUTTON_UP_PRESS) ||
                  ((int_response & BUTTON_DOWN_PRESS) == BUTTON_DOWN_PRESS) ||
@@ -3844,14 +2641,12 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button event on \n");
                 cs_8409_headset_button_event(codec, int_response);
                 update_jacks = 1;
-
         }
         else if (((int_response & BUTTON_RELEASE) == BUTTON_RELEASE))
         {
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button event off \n");
                 cs_8409_headset_button_event(codec, int_response);
                 update_jacks = 1;
-
         }
         else if ((int_response & PDN_DONE) == PDN_DONE)
         {
@@ -3865,93 +2660,44 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
         return;
 }
 
-
 static void cs42l83_headset_play_setup_on(struct hda_codec *codec);
 static void cs_8409_intmike_linein_disable(struct hda_codec *codec);
 static void cs_8409_headset_mike_buttons_enable(struct hda_codec *codec);
 
-
 static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 {
         struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
         int headset_plugged_in = 0;
         int retval = 0;
 
         codec_dbg(codec, "cs_8409_plugin_event_continued start\n");
 
-        // 0 is power state - 0 is powered on +ve powered/powering down
-        // headset_plugged_in indicates if headset still plugged in or not
         headset_plugged_in = cs_8409_set_power_state(codec, 0);
 
         codec_dbg(codec, "cs_8409_plugin_event_continued headset_plugged_in %d\n", headset_plugged_in);
 
         if (headset_plugged_in)
         {
-                // now handle plugin while playing
-                if (spec->playing)
+                if (apple->playing)
                 {
-
                         cs_8409_amps_disable_streaming(codec);
 
-
                         cs_8409_enable_headset_streaming(codec, true);
-                        spec->headset_play_format_setup_needed = 0;
-
-
-                        // the following is just cs_8409_enable_headset_streaming
-                        //cs43l83_headset_amp_format_setup(codec);
-                        // power on audio output
-
-
-                        // so OSX now does another one of its enable off/enable on - ignoring
-
-                        //headphone_play_stop_buffers_off(codec);
-                        //headphone_play_stop_power_off(codec);
-                        //headphone_play_stop_headphone_format_setup_disable(codec);
-
-
-                        // we need to reset formats here - so we follow the same path as a simple amp
-                        // or headphone play ie after the pre-prepare we force a reset of the
-                        // of the stream format
-
-                        // using explicit nid here!!
-
+                        apple->headset_play_format_setup_needed = 0;
                 }
                 else
                 {
-
-                        // try removing this - we still do a partial setup when actually play on OSX
-                        // and if we stop play then do another play we do a full setup
-                        // - why not just enable when we play??
-                        // in any case we initially made this a full setup and it worked
-
-                        // so now think on OSX we pre-setup the headphone and mike here
-                        // when we dont know if we will be playing or capturing
-                        // in particular realised that cs42l83_configure_serial_port is only called
-                        // for the headphone setup - but it sets both primary ASP (Audio Serial Port)
-                        // transmit and receive frequencies - which would seem to be important for
-                        // capturing!!
-
-
                 }
 
-                // NOTA BENE - no concept/implementation of plugging in while capturing!!
+                codec_dbg(codec, "cs_8409_plugin_event_continued headset_phase %d\n", apple->headset_phase);
 
-                codec_dbg(codec, "cs_8409_plugin_event_continued headset_phase %d\n", spec->headset_phase);
-
-                // this event now gets called if boot with headset plugged in
-                // but from this point the boot phase setup is different
-                // -  now a headset_phase of 1 indicates booted with headset plugged in
-                // - headset phase of 2 or more means post boot headset plugin
-                if (spec->headset_phase >= 2)
+                if (apple->headset_phase >= 2)
                 {
-
-                        // ensure the intmike/linein nids are powered off
-                        if (spec->capturing)
-                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        if (apple->capturing)
+                                hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
                         else
                                 cs_8409_inputs_power_nids_off(codec);
-
 
                         retval = cs42l83_headphone_sense(codec);
 
@@ -3962,12 +2708,12 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
                                 dev_dbg(hda_codec_dev(codec), "cs_8409_plugin_event_continued JACK DISCONNECT UNIMPLEMENTED!!\n");
                         }
 
-                        if (spec->have_mike)
+                        if (apple->have_mike)
                         {
-                                if (spec->capturing && !spec->capturing_headset)
+                                if (apple->capturing && !apple->capturing_headset)
                                 {
                                         codec_dbg(codec, "cs_8409_plugin_event_continued: switching active capture to headset mic\n");
-                                        snd_hda_codec_cleanup_stream(codec, spec->intmike_adc_nid);
+                                        snd_hda_codec_cleanup_stream(codec, apple->model->intmike_adc_nid);
                                         cs_8409_capturestop_real(codec);
                                 }
 
@@ -3977,35 +2723,33 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 
                                 cs_8409_headset_mike_buttons_enable(codec);
 
-                                if (spec->capturing && !spec->capturing_headset &&
+                                if (apple->capturing && !apple->capturing_headset &&
                                     spec->gen.cur_adc_stream_tag)
                                 {
                                         cs_8409_store_stream_format(codec, 0x1a,
                                                                     spec->gen.cur_adc_stream_tag,
                                                                     spec->gen.cur_adc_format);
-                                        if (spec->headset_play_format_setup_needed)
+                                        if (apple->headset_play_format_setup_needed)
                                         {
-                                                cs_8409_headplay_real(codec, spec->playing != 0);
-                                                spec->headset_play_format_setup_needed = 0;
+                                                cs_8409_headplay_real(codec, apple->playing != 0);
+                                                apple->headset_play_format_setup_needed = 0;
                                         }
-                                        if (spec->headset_capture_format_setup_needed)
+                                        if (apple->headset_capture_format_setup_needed)
                                         {
                                                 cs_8409_headcapture_real(codec);
-                                                spec->headset_capture_format_setup_needed = 0;
+                                                apple->headset_capture_format_setup_needed = 0;
                                         }
                                         snd_hda_codec_setup_stream(codec, 0x1a,
                                                                    spec->gen.cur_adc_stream_tag, 0,
                                                                    spec->gen.cur_adc_format);
                                         spec->gen.cur_adc = 0x1a;
-                                        spec->capturing_headset = 1;
+                                        apple->capturing_headset = 1;
                                 }
-
                         }
                 }
-
         }
         else
-               {} // headset unplugged - should be handled by the unplug interrupt
+               {}
 
         codec_dbg(codec, "cs_8409_plugin_event_continued end\n");
 }
@@ -4013,11 +2757,10 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 static void cs_8409_plugin_handle_detect(struct hda_codec *codec);
 static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug);
 
-
 static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 {
         int retval;
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_headset_plugin_event pre  plugin handle_detect\n");
 
@@ -4025,21 +2768,9 @@ static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 
         codec_dbg(codec, "cs_8409_headset_plugin_event post plugin handle_detect\n");
 
-
-
-        // this seems to be here but no idea where coming from
         retval = read_gpio_status_check(codec);
 
-
-        // following code likely from AppleHDAMikeyInternalCS8409::handleJackDetectUR
-        // moved from cs_8409_plugin_handle_detect
-
-        // then call setTimer to initiate function after a time period
-
-        // this is NOT a debug sleep - it occurs on all plugin events on OSX for some reason
         msleep(1800);
-
-
 
         codec_dbg(codec, "cs_8409_headset_plugin_event pre  plugin complete_detect\n");
 
@@ -4047,39 +2778,26 @@ static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 
         codec_dbg(codec, "cs_8409_headset_plugin_event post plugin complete_detect\n");
 
-        if (spec->jack_present == 0) {
+        if (apple->jack_present == 0) {
                 codec_dbg(codec, "cs_8409_headset_plugin_event: headphone gone before detect completed, handling as unplug\n");
                 cs_8409_cs42l83_mark_jack(codec);
                 cs_8409_unplug_handle_disconnect(codec);
         }
 
-        spec->headset_phase = 3;
-
+        apple->headset_phase = 3;
 }
 
 static void cs_8409_plugin_handle_detect(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-        spec->have_mike = 0;
-        spec->have_buttons = 0;
-        spec->headset_type = 0;
-
-        // now think this is AppleHDAMikeyInternalCS8409::handleJackDetectUR
-
-        // which calls:
-        // AppleHDAMikeyInternalCS8409::disableButtonDetection
-        // AppleHDAMikeyInternalCS8409::enableHPClamps
-
-        // AppleHDAMikeyInternalCS8409::enableHPClamps calls:
-        // AppleHDATDM_Codec::setHPOutClamp
+        WRITE_ONCE(apple->have_mike, 0);
+        apple->have_buttons = 0;
+        apple->headset_type = 0;
 
         codec_dbg(codec, "cs_8409_plugin_handle_detect start\n");
 
-        // this is a pre-value - indicates we have had a jack detect
-        // but set to 1 when have checked with cs42l83_headphone_sense for headset
-        // at the moment not used
-        spec->jack_present = 2;
+        WRITE_ONCE(apple->jack_present, 2);
 
         cs42l83_headset_button_detect_interrupts_off(codec);
 
@@ -4093,20 +2811,9 @@ static void cs_8409_plugin_handle_detect(struct hda_codec *codec)
 static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug)
 {
         int retval;
-        struct cs8409_spec *spec = codec->spec;
-
-        // so AppleHDAMikeyInternalCS8409::generalTimerCallback calls AppleHDAMikeyInternalCS8409::completeJackDetectUR
-        // AppleHDAMikeyInternalCS8409::generalTimerCallback is set as a timer callback in the AppleHDAMikeyInternal::init
-        // using the IOTimerEventSource::timerEventSource function
-
-        // this is AppleHDAMikeyInternalCS8409::completeJackDetectUR
-        // its first call is to AppleHDATDM_Codec::getHeadphonePinSense
-        // which if returns 0 in the bool arg jumps to AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
-        // - which does the disconnect
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_plugin_complete_detect start\n");
-
-        // so thats weird - the first call is a power call which doesnt seem to exist in the log
 
         retval = cs42l83_headphone_sense(codec);
 
@@ -4116,65 +2823,45 @@ static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug)
         {
                 codec_dbg(codec, "cs_8409_plugin_complete_detect headphone sensed\n");
 
-                spec->jack_present = 1;
-                spec->headset_enable = 1;
+                WRITE_ONCE(apple->jack_present, 1);
+                apple->headset_enable = 1;
 
                 cs42l83_complete_jack_detect(codec);
 
                 cs42l83_power_hs_bias_on(codec);
 
-                // this seems to be setting an interrupt on 0x131b for headset detect
-                // - but there doesnt seem to be a delay anywhere here
-                // so it must be immediately triggered
-
                 cs42l83_enable_hs_auto_int_on(codec);
-
 
                 if (unplug)
                         cs42l83_unplug_interrupt_setup(codec);
 
-
                 cs42l83_set_hpout_pulldown_off(codec);
 
                 cs42l83_headset_detect_on(codec);
-
         }
         else
         {
                 codec_dbg(codec, "cs_8409_plugin_complete_detect headphone NOT sensed\n");
 
-                spec->jack_present = 0;
-                spec->headset_enable = 0;
-
-                // AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
+                WRITE_ONCE(apple->jack_present, 0);
+                apple->headset_enable = 0;
 
                 dev_dbg(hda_codec_dev(codec), "cs_8409_plugin_complete_detect no headphone UNIMPLEMENTED!!\n");
-
         }
 
         codec_dbg(codec, "cs_8409_plugin_complete_detect end\n");
 }
 
-
 static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 {
         int flag = 1;
         int headset_type = 0;
-        struct cs8409_spec *spec = codec->spec;
-
-        // this is AppleHDAMikeyInternalCS8409::handleTypeDetectUR
-        // dont yet see the path to call this - Im guessing from some messaging call
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_headset_type_detect_event start\n");
 
-        // I think we get to here if have either an unplug event or headset detect event
-        // - in both cases we need to turn off the headset detect interrupt
-        // and unset for headset detect
-
-        //plugin_enable_hs_auto_int_off(codec);
         cs42l83_enable_hs_auto_int_off(codec);
 
-        //headset_type = plugin_headset_type(codec);
         headset_type = cs42l83_headset_type(codec);
         if (headset_type < 0) {
                 codec_err(codec, "cs_8409_headset_type_detect_event: I2C read failed (%d)\n",
@@ -4182,83 +2869,36 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
                 return;
         }
 
-        // we then have options based on the headset type
         headset_type = headset_type & 0x3;
-
-        // types are 0x00 (1), 0x01 (2), 0x02 (3) and 0x3 (4)
-        // type 1 Pin 1 Left, Pin 2 Right, Pin 3 Gnd, Pin 4 Mic
-        // type 2 Pin 1 Left, Pin 2 Right, Pin 3 Mic, Pin 4 Gnd
-        // type 3 Pin 1 Left, Pin 2 Right, Pin 3 Gnd, Pin 4 Gnd
-        // type 4 Optical!!
 
         codec_dbg(codec, "cs_8409_headset_type_detect_event headset type %d\n", headset_type);
 
         if (headset_type == 0x00 && flag == 0)
         {
-                // 0x74df1
-
-                // if ?? goto 0x74ee2
-
-                // if ?? goto 0x751e8
-
-                        // 0x74e42
-
-                        //plugin_headset_detect_off(codec);
-
-
-                        // possible AppleHDAMikeyInternalCS8409::handleJackDetectUR
-
-                        // goto 0x7546d
-                        // IOLog()
-                        // goto 0x75198
-                        // return
-
-
-                        // 0x751e8
-
-
-                        // if dont sense headphone guess we do AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
-
-                        //        // AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
-                        //        goto 0x74ee2
-
-                        // error!!
         }
 
         if (headset_type == 0x00)
         {
-                // 0x74df1
-                // goto 0x74ee2
-                spec->headset_type = 1;
-                spec->have_mike = 1;
+                apple->headset_type = 1;
+                WRITE_ONCE(apple->have_mike, 1);
                 dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset has mike!!\n");
         }
         else if (headset_type == 0x01)
         {
-                // 0x74e98
-                // insert Mikey event 0xfe
-                // goto 0x74ee2
-                spec->headset_type = 2;
-                spec->have_mike = 1;
+                apple->headset_type = 2;
+                WRITE_ONCE(apple->have_mike, 1);
                 dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset has mike!!\n");
                 }
         else if (headset_type == 0x02)
         {
-                // 0x74eb9
-                // goto 0x74ee2
-                spec->headset_type = 3;
+                apple->headset_type = 3;
                 dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset does not have mike!!\n");
         }
         else if (headset_type == 0x03)
         {
-                // this is SPDIF!!
-                // 0x74ec3
-                // insert Mikey event 0xfc
-                spec->headset_type = 4;
+                apple->headset_type = 4;
                 dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset does not have mike!!\n");
         }
-
-        // 0x74ee2
 
         cs42l83_headset_detect_off(codec);
 
@@ -4266,65 +2906,33 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 
         msleep(1);
 
-        // 0x74ff1
-
         cs42l83_set_hpout_clamp_enable(codec);
 
         msleep(1);
 
-
-        if (spec->have_mike)
+        if (apple->have_mike)
         {
-
                 cs42l83_enable_hsbias_auto_clamp_on(codec);
 
                 cs42l83_enable_hsbias_auto_clamp_off0(codec);
 
-                // I dont see a difference in these 2 functions
                 cs42l83_power_hs_bias_off(codec);
-
-                // difference from no mike headphones
 
                 cs42l83_setup_button_detect(codec);
 
                 cs42l83_power_hs_bias_button_on(codec);
 
                 cs42l83_enable_hsbias_auto_clamp_off1(codec);
-
         }
         else
         {
-                // goto 0x75a02
-
-                // 0x750a2
-
                 cs42l83_headset_mike_detect_off(codec);
 
                 cs42l83_power_hs_bias_off(codec);
         }
 
-
-        // 0x75149
-
-        // there is a call to dispatchStatelessTagToEngines which is likely what initiates the stream setup etc
-
-
-        // 0x7546d
-
-        // 0x75198
-
-        // there is an unknown call here - possible setPowerState
-        // cannot figure out if this is doing anything - none of the functions seem to fit the log
-        // so now think this function isnt really doing anything
-        // and the setPowerState is from some other function call path ie the result
-        // of dispatchStatelessTagToEngines
-
-
-        // exit routine after this
-
         codec_dbg(codec, "cs_8409_headset_type_detect_event end\n");
 }
-
 
 static int cs_8409_set_power_state(struct hda_codec *codec, int power_state)
 {
@@ -4334,22 +2942,12 @@ static int cs_8409_set_power_state(struct hda_codec *codec, int power_state)
 
         codec_dbg(codec, "cs_8409_set_power_state start\n");
 
-        // this is likely AppleHDAMikeyInternalCS8409::setPowerState as there is
-        // a pin sense and handleJackDisconnectUR in AppleHDAMikeyInternalCS8409::setPowerState
-        // in fact all AppleHDAMikeyInternalCS8409::setPowerState does is check the headphone sense
-        // and then either do a handleJackDisconnectUR or handleJackDetectUR
-
         if (flag)
         {
-                // check for headphone whatever power state of HDA is
-
                 retval = cs42l83_headphone_sense(codec);
-
-                // if sense headphone guess we do AppleHDAMikeyInternalCS8409::handleJackDetectUR
 
                 if (retval >= 0 && (retval & 0x80))
                 {
-                        // AppleHDAMikeyInternalCS8409::handleJackDetectUR
                         dev_dbg(hda_codec_dev(codec), "cs_8409_set_power_state JACK DETECT UNIMPLEMENTED!!\n");
                 }
 
@@ -4357,21 +2955,17 @@ static int cs_8409_set_power_state(struct hda_codec *codec, int power_state)
         }
         else
         {
-                // only check for headphone if HDA powered up
                 if (power_state == 0)
                 {
                         retval = cs42l83_headphone_sense(codec);
 
-                        // if dont sense headphone guess we do AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
-
-                        if (retval >= 0 && !(retval & 0x80))
-                        {
-                                // AppleHDAMikeyInternalCS8409::handleJackDisconnectUR
-                                dev_dbg(hda_codec_dev(codec), "cs_8409_set_power_state JACK DISCONNECT UNIMPLEMENTED!!\n");
+                        if (retval < 0 || !(retval & 0x80)) {
+                                if (retval >= 0)
+                                        dev_dbg(hda_codec_dev(codec), "cs_8409_set_power_state JACK DISCONNECT UNIMPLEMENTED!!\n");
                                 retstate = 0;
-                        }
-                        else
+                        } else {
                                 retstate = 1;
+                        }
                 }
         }
 
@@ -4380,33 +2974,24 @@ static int cs_8409_set_power_state(struct hda_codec *codec, int power_state)
         return retstate;
 }
 
-
 static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
 {
         int ret_button;
         int ret_mike;
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_headset_button_detect_event start\n");
 
-        // this returns significant state - headphone sense (shift 16), and 2 reads from register 0x1b78 (second one shifted 8)
         ret_button = cs42l83_handle_button_detect(codec);
 
         codec_dbg(codec, "cs_8409_headset_button_detect_event button data 0x%08x\n", ret_button);
 
-        // so now seen on imacs we have a button detect of 0x20 rather than 0x40 previously seen
-        // - this maybe an Apple headset/non-Apple headset issue rather than imac issue (the headset was non-Apple)
         if (ret_button & BUTTON_DETECT_MASK)
         {
                 codec_dbg(codec, "cs_8409_headset_button_detect_event HAVE BUTTON\n");
-                spec->have_buttons = 1;
+                apple->have_buttons = 1;
         }
 
-        // this is a read from same register 0x1b78 - which seems to contain both senses
-        // - button sense 0x40/0x20 (assumed) and mike sense 0x02 - known but undocumented
-        // do we do anything with this??
-        // we have aleady set have_mike prior to this
-        // could log an error here
         ret_mike = cs42l83_mike_connected(codec);
 
         codec_dbg(codec, "cs_8409_headset_button_detect_event mike data 0x%08x\n", ret_mike);
@@ -4414,16 +2999,15 @@ static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
         if ((ret_mike & MIKE_CONNECT) != MIKE_CONNECT)
                 dev_err(hda_codec_dev(codec), "ERROR - has mike but mike not connected - not analyzed!!\n");
 
-
         codec_dbg(codec, "cs_8409_headset_button_detect_event end\n");
 }
 
 static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
         int btn_state = 0;
 
-        if (!spec || !spec->have_buttons)
+        if (!apple || !apple->have_buttons)
                 return;
 
         codec_dbg(codec, "cs_8409_headset_button_event  buttons 0x%08x\n", buttons);
@@ -4436,11 +3020,12 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
                 btn_state |= SND_JACK_BTN_2;
 
         if (btn_state) {
+                apple->button_seq++;
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
                 cs_8409_cs42l83_jack_report_sync(codec);
                 if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
-                        if (READ_ONCE(spec->apple_mutex_owner) == current) {
-                                spec->button_release_pending = true;
+                        if (READ_ONCE(apple->mutex_owner) == current) {
+                                apple->button_release_pending = true;
                         } else {
                                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
                                 snd_hda_jack_report_sync(codec);
@@ -4452,10 +3037,8 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
         }
 }
 
-
 static void cs_8409_intmike_linein_disable(struct hda_codec *codec)
 {
-
         cs_8409_intmike_stream_conn_off(codec);
 
         cs_8409_linein_stream_conn_off(codec);
@@ -4471,25 +3054,16 @@ static void cs_8409_intmike_linein_disable(struct hda_codec *codec)
         cs_8409_linein_volume_setup(codec, 0x27);
 
         cs_8409_linein_format_setup_disable(codec);
-
 }
-
 
 static void cs_8409_headset_mike_buttons_enable(struct hda_codec *codec)
 {
-
-        // part of AppleHDAMikeyInternalCS8409::handleButtonDetectUR
-
         cs42l83_configure_headset_button_interrupts(codec);
 
         cs42l83_enable_hsbias_auto_clamp_off2(codec);
 
-        // following coded explicitly in handleButtonDetectUR
-
         cs42l83_hsbias_sense_on(codec);
-
 }
-
 
 static void cs_8409_headset_unplug_event(struct hda_codec *codec)
 {
@@ -4497,8 +3071,6 @@ static void cs_8409_headset_unplug_event(struct hda_codec *codec)
 
         codec_dbg(codec, "cs_8409_headset_unplug_event start\n");
 
-        // Im guessing we are ensuring headphone is unplugged here
-        // what to do if not!!
         retval = cs42l83_headphone_sense(codec);
 
         if (retval >= 0 && (retval & 0x80))
@@ -4519,9 +3091,9 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 {
         int retval;
         struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_unplug_handle_disconnect start\n");
-
 
         cs42l83_plugin_interrupt_setup(codec);
 
@@ -4529,8 +3101,7 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
         cs42l83_headset_detect2_off(codec);
 
-
-        if (spec->have_mike)
+        if (apple->have_mike)
         {
                 cs42l83_power_hs_bias_off(codec);
 
@@ -4539,35 +3110,27 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                 cs42l83_disable_button_interrupts(codec);
         }
 
-
-        // Im guessing we are ensuring headphone is unplugged here
-        // what to do if not!!
         retval = cs42l83_headphone_sense(codec);
 
         if (retval >= 0 && (retval & 0x80))
         {
-                dev_err(hda_codec_dev(codec), "cs_8409_unplug_handle_disconnect headphone still sensed - NOT HANDLED - UNIMPLEMENTED!!!\n");
+                dev_warn(hda_codec_dev(codec), "cs_8409_unplug_handle_disconnect headphone still sensed, re-arming unplug IRQ\n");
+                cs42l83_unplug_interrupt_setup(codec);
+                return;
         }
         else if (retval >= 0)
         {
                 codec_dbg(codec, "cs_8409_unplug_handle_disconnect headphone not sensed - OK\n");
 
-                // even here this still has audio glitch
-                // - but with 100 ms wait later seems to fix it
-
-                // silly me - we must update this here so jack_detect_update in jack_report_sync will determine the headset has been unplugged
-                spec->jack_present = 0;
-                spec->have_buttons = 0;
-                spec->button_release_pending = false;
+                WRITE_ONCE(apple->jack_present, 0);
+                apple->have_buttons = 0;
+                apple->button_release_pending = false;
                 snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
-
-                // try setting ALL jacks dirty - likely not needed
 
                 dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - unplug jack_report_sync\n");
                 cs_8409_cs42l83_jack_report_sync(codec);
 
-
-                if (spec->playing)
+                if (apple->playing || apple->headset_play_format_setup_needed == 0)
                 {
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 1 start\n");
 
@@ -4577,7 +3140,7 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
                         cs42l83_buffers_onoff(codec, 0);
 
-                        if ((spec->have_mike))
+                        if (apple->have_mike && apple->headset_mic_configured)
                                 cs_8409_headset_amp_format_setup_disable(codec, 0);
                         else
                         {
@@ -4586,7 +3149,6 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                                 cs_8409_headset_amp_format_setup_disable(codec, 1);
                         }
 
-
                         cs42l83_headset_enable_off(codec);
 
                         cs42l83_power_off_codec_output(codec);
@@ -4594,67 +3156,32 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 1 end\n");
                 }
 
-                // so we have determined the volume/glitch issues are after this
-
-                // with previous jack_report_sync and this wait dont have a glitch
                 msleep(100);
 
-                // silly me - we must update this here so jack_detect_update in jack_report_sync will determine the headset has been unplugged
-
-
-                // add a wait for user side update - still get a small glitch
-
-
-                // this is done if playing or not??
-                // - changing - only setup amps if still playing
-
-                if (spec->playing)
+                if (apple->playing)
                 {
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 2 start\n");
 
-
                         play_setup_TDM_amps12(codec, 1);
-
 
                         play_setup_amps12(codec);
 
-
                         play_setup_TDM_amps34(codec);
-
 
                         play_setup_amps34(codec);
 
-
                         play_sync_converters_on(codec);
-
-
-                        // so here linux user side reports still headphone output (because originally had not yet done
-                        // jack_report_sync) which leads to audio glitch with output now through speakers
-                        // so we need to update linux user side after headphone output disable above
-                        // (the volume mismatch previously heard was due to incorrect handling of nid 0x03 update for stereo (ie 2 channel) source)
-                        // can only think its delay from jack_report_sync till linux user side updated
-                        // (we dont really have a massive lot of commands from here till jack_report_sync
-                        // (here would be more consistent with linux way which does all power/automute/automic etc callbacks before jack_report_sync)
-
-
-                        // silly me - we must update this here so jack_detect_update in jack_report_sync will determine the headset has been unplugged
-
 
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 2 end\n");
                 }
 
-                // more duplicated disable/enables
-
-
-                if (!(spec->have_mike))
+                if (!(apple->have_mike))
                 {
-                        if (spec->capturing)
-                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        if (apple->capturing)
+                                hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
                         else
                                 cs_8409_inputs_power_nids_off(codec);
                 }
-
-                // and another headphone sense
 
                 retval = cs42l83_headphone_sense(codec);
 
@@ -4666,12 +3193,11 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
                 {
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset not sensed - OK\n");
 
-
-                        if (spec->have_mike && spec->headset_mic_configured)
+                        if (apple->have_mike && apple->headset_mic_configured)
                         {
                                 codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike start\n");
 
-                                if (spec->capturing && spec->capturing_headset)
+                                if (apple->capturing && apple->capturing_headset)
                                         snd_hda_codec_cleanup_stream(codec, 0x1a);
 
                                 cs42l83_mike_disable(codec);
@@ -4684,33 +3210,32 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
                                 cs_8409_intmike_linein_resetup(codec);
 
-                                if (spec->capturing && spec->capturing_headset &&
+                                if (apple->capturing && apple->capturing_headset &&
                                     spec->gen.cur_adc_stream_tag)
                                 {
                                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect: switching active capture back to internal mic\n");
-                                        cs_8409_store_stream_format(codec, spec->intmike_adc_nid,
+                                        cs_8409_store_stream_format(codec, apple->model->intmike_adc_nid,
                                                                     spec->gen.cur_adc_stream_tag,
                                                                     spec->gen.cur_adc_format);
                                         cs_8409_capture_real(codec);
-                                        snd_hda_codec_setup_stream(codec, spec->intmike_adc_nid,
+                                        snd_hda_codec_setup_stream(codec, apple->model->intmike_adc_nid,
                                                                    spec->gen.cur_adc_stream_tag, 0,
                                                                    spec->gen.cur_adc_format);
-                                        spec->gen.cur_adc = spec->intmike_adc_nid;
-                                        spec->capturing_headset = 0;
+                                        spec->gen.cur_adc = apple->model->intmike_adc_nid;
+                                        apple->capturing_headset = 0;
                                 }
 
                                 codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike end\n");
                         }
 
-                        if (spec->capturing) {
-                                hda_set_node_power_state(codec, spec->linein_amp_nid, AC_PWRST_D3);
+                        if (apple->capturing) {
+                                hda_set_node_power_state(codec, apple->model->linein_amp_nid, AC_PWRST_D3);
                         } else {
-                                if (spec->playing && !spec->have_mike)
+                                if (apple->playing && !apple->have_mike)
                                         cs_8409_inputs_power_nids_off(codec);
-                                if (spec->have_mike)
+                                if (apple->have_mike)
                                         cs_8409_inputs_power_nids_off(codec);
                         }
-
 
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable start\n");
 
@@ -4722,37 +3247,31 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 
                         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable end\n");
                 }
-
         }
 
         codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset about to reset vars\n");
 
-        // and reset all headset variables
+        WRITE_ONCE(apple->jack_present, 0);
 
-        spec->jack_present = 0;
+        apple->headset_type = 0;
 
-        spec->headset_type = 0;
+        WRITE_ONCE(apple->have_mike, 0);
 
-        spec->have_mike = 0;
+        apple->have_buttons = 0;
 
-        spec->have_buttons = 0;
-
-        spec->headset_play_format_setup_needed = 1;
-        spec->headset_capture_format_setup_needed = 1;
-
-        spec->headset_presetup_done = 0;
-
-        codec_dbg(codec, "cs_8409_unplug_handle_disconnect jack_present %d\n", spec->jack_present);
+        apple->headset_play_format_setup_needed = 1;
+        apple->headset_capture_format_setup_needed = 1;
+        codec_dbg(codec, "cs_8409_unplug_handle_disconnect jack_present %d\n", apple->jack_present);
 
         codec_dbg(codec, "cs_8409_unplug_handle_disconnect end\n");
 }
 
 bool cs_8409_apple_jack_changed(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	int gpio, sense;
 
-	if (!spec)
+	if (!apple)
 		return false;
 
 	gpio = read_gpio_status_check(codec);
@@ -4761,20 +3280,18 @@ bool cs_8409_apple_jack_changed(struct hda_codec *codec)
 	if ((gpio & 0x01) == 0)
 		return true;
 
-	if (spec->jack_present) {
-		sense = cs42l83_headphone_sense(codec);
-		if (sense >= 0 && !(sense & 0x80))
-			return true;
-	}
+	sense = cs42l83_headphone_sense(codec);
+	if (sense >= 0 && (!!(sense & 0x80) != (apple->jack_present == 1)))
+		return true;
 	return false;
 }
 
 void cs_8409_apple_reconcile_jack(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	int sense;
 
-	if (!spec)
+	if (!apple)
 		return;
 
 	/* Drain and dispatch any latched CS42L83 interrupt (active-low GPIO 0x01) */
@@ -4785,43 +3302,34 @@ void cs_8409_apple_reconcile_jack(struct hda_codec *codec)
 	if (sense < 0)
 		return;
 
-	if (spec->jack_present == 1 && !(sense & 0x80)) {
+	if (apple->jack_present == 1 && !(sense & 0x80)) {
 		codec_dbg(codec, "cs_8409_apple_reconcile_jack: headphone removed while suspended\n");
 		cs_8409_cs42l83_mark_jack(codec);
 		cs_8409_unplug_handle_disconnect(codec);
-	} else if (spec->jack_present == 0 && (sense & 0x80)) {
+	} else if (apple->jack_present == 0 && (sense & 0x80)) {
 		codec_dbg(codec, "cs_8409_apple_reconcile_jack: headphone inserted while suspended\n");
 		cs_8409_headset_plugin_event(codec);
 	}
+
+	if (apple->jack_present == 1 && apple->playing &&
+	    apple->headset_play_format_setup_needed == 0)
+		cs_8409_apple_unmute_hp(codec);
 }
 
 static void cs42l83_headset_play_setup_on(struct hda_codec *codec)
 {
-
-        // this is the function AppleHDATDM_CS42L83::enable for turning on headset for play
-
-
-        // the following section is often done pre-play
-
         cs42l83_configure_int_mclk(codec);
 
         cs42l83_power_onoff(codec, 1);
 
         cs42l83_configure_serial_port(codec);
 
-
-        // the following section always done before play
-
         cs42l83_output_set_input_sample_rate(codec);
 
         cs42l83_setup_audio_output(codec);
 
-               // headset_setup_SPDIF_output(codec); - presumably if is SPDIF setup
-
         cs42l83_buffers_onoff(codec, 1);
-
 }
-
 
 static void cs42l83_headset_disable(struct hda_codec *codec)
 {
@@ -4841,42 +3349,28 @@ static void cs42l83_headset_disable(struct hda_codec *codec)
         codec_dbg(codec, "cs42l83_headset_disable end\n");
 }
 
-
 static void cs_8409_enable_headset_streaming(struct hda_codec *codec, bool enable_output)
 {
-
         codec_dbg(codec, "cs_8409_enable_headset_streaming start\n");
 
-        // debug status check - 0x27 here
         read_gpio_status_check(codec);
-
-        // dont really have any idea how to get to here
-        // Im guessing from messaging
 
         cs43l83_headset_amp_format_setup(codec, 1, 1);
 
         cs42l83_headset_play_setup_on(codec);
 
         if (enable_output) {
-                // power on audio output
                 cs42l83_set_power_state_on(codec, 0);
 
                 cs42l83_headset_enable_on(codec);
         }
 
         codec_dbg(codec, "cs_8409_enable_headset_streaming end\n");
-
 }
 
 static void cs_8409_disable_headset_streaming(struct hda_codec *codec)
 {
-
         codec_dbg(codec, "cs_8409_disable_headset_streaming start\n");
-
-        // why do we do the headphone disable/poweroff codec output twice??
-        // but we do - repeatedly seen in logs
-
-        // this was cs42l83_headset_disable(codec, 1);
 
         cs42l83_headset_enable_off(codec);
 
@@ -4888,11 +3382,7 @@ static void cs_8409_disable_headset_streaming(struct hda_codec *codec)
 
         cs42l83_headset_disable(codec);
 
-
         cs_8409_headset_amp_format_setup_disable(codec, 1);
-
-
-        // this was cs42l83_headset_disable(codec, 0);
 
         cs42l83_headset_enable_off(codec);
 
@@ -4902,27 +3392,25 @@ static void cs_8409_disable_headset_streaming(struct hda_codec *codec)
 
         codec_dbg(codec, "cs_8409_disable_headset_streaming 1 cs42l83_power_off_codec_output end\n");
 
-
         codec_dbg(codec, "cs_8409_disable_headset_streaming end\n");
 }
 
-
 static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_headplay_real start\n");
 
-        if (spec->headset_enable == 0)
+        if (apple->headset_enable == 0)
         {
                 codec_dbg(codec, "cs_8409_headplay_real enable 0\n");
         }
-        else if (spec->headset_enable == 1)
+        else if (apple->headset_enable == 1)
         {
                 codec_dbg(codec, "cs_8409_headplay_real enable 1\n");
                 cs_8409_enable_headset_streaming(codec, enable_output);
         }
-        else if (spec->headset_enable == 2)
+        else if (apple->headset_enable == 2)
         {
                 codec_dbg(codec, "cs_8409_headplay_real enable 2\n");
         }
@@ -4930,10 +3418,8 @@ static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output)
         codec_dbg(codec, "cs_8409_headplay_real end\n");
 }
 
-
 static void cs_8409_headplaystop_real(struct hda_codec *codec)
 {
-
         codec_dbg(codec, "cs_8409_headplaystop_real start\n");
 
         cs_8409_disable_headset_streaming(codec);
@@ -4943,30 +3429,9 @@ static void cs_8409_headplaystop_real(struct hda_codec *codec)
 
 static void cs_8409_enable_headset_mike_streaming(struct hda_codec *codec)
 {
-
         codec_dbg(codec, "cs_8409_enable_headset_mike_streaming start\n");
 
-        // debug status check - 0x27 here
         read_gpio_status_check(codec);
-
-        // dont really have any idea how to get to here
-        // Im guessing from messaging
-
-
-        // NOTE - there are big ordering issues here
-        //        - here we setup the headphone output before the mike
-        //        - this maybe because Quicktime defaults to enabling play when recording
-        //        unfortunately looks as tho linux tends to open the capture stream before the playback stream
-        //        - so going to ignore this here
-
-        // this sets up the headphones
-        // note this only does a partial headset amp setup compared to a base headset play
-        // power on audio output
-
-
-        ////cs43l83_headset_amp_format_setup_partial
-        //cs43l83_headset_amp_format_setup(codec, 0);
-
 
         cs42l83_headset_mike_format_setup_enable(codec, 0, 1);
 
@@ -4976,44 +3441,17 @@ static void cs_8409_enable_headset_mike_streaming(struct hda_codec *codec)
 
         cs42l83_mike_enable(codec);
 
-
-        // power on the codec/audio input
         cs42l83_set_power_state_on(codec, 1);
 
-        // unmute audio input
         cs42l83_headset_mike_adc_unmutevol(codec, 1);
-
-
-        // for partial setup only
-
-
-        // this is all done in the capture hook after this call
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
 
         codec_dbg(codec, "cs_8409_enable_headset_mike_streaming end\n");
 }
 
 static void cs_8409_disable_headset_mike_streaming(struct hda_codec *codec)
 {
-
         codec_dbg(codec, "cs_8409_disable_headset_mike_streaming start\n");
 
-
-        // NOTE - there are big ordering issues here
-        //        although here the mike is turned off before the headphone output
-
-        // mute ADC
         cs42l83_headset_mike_adc_unmutevol(codec, 0);
 
         cs42l83_power_off_codec_input(codec);
@@ -5022,106 +3460,28 @@ static void cs_8409_disable_headset_mike_streaming(struct hda_codec *codec)
 
         cs42l83_headset_mike_format_setup_disable(codec);
 
-        // and duplicate the above!!
         cs42l83_headset_mike_adc_unmutevol(codec, 0);
         cs42l83_power_off_codec_input(codec);
-
-
-        // the following is disabling the headphone component
-        // - assuming this is done by the playback hooks
-
-        //cs42l83_headset_enable_off
-        //cs42l83_power_off_codec_output
-        //cs42l83_buffers_onoff
-        //cs42l83_headset_power_off
-        //cs_8409_headset_amp_format_setup_disable
-        //cs42l83_headset_enable_off
-        //cs42l83_power_off_codec_output
-
-        //cs_8409_external_device_unsolicited_response
-        //cs_8409_read_status_and_clear_interrupt
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
-
-
-        // and re-enabling the headphone component?????
-        // igoring all the following for the moment
-
-        // note there was a 7 second delay here - this is recextstop2/2c
-
-        //cs43l83_headset_amp_format_setup (full)
-        //cs42l83_configure_int_mclk
-        //cs42l83_power_onoff
-        //cs42l83_configure_serial_port
-        //cs42l83_output_set_input_sample_rate
-        //cs42l83_setup_audio_output
-        //cs42l83_buffers_onoff
-        //cs42l83_set_power_state_on
-        //cs42l83_headset_enable_on
-
-        //cs_8409_external_device_unsolicited_response
-        //cs_8409_read_status_and_clear_interrupt
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
-        //cs_8409_read_status_and_clear_interrupt
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
-
-
-        // then re-disabling!!
-
-        // note there was a 5 second delay here - this is recextstop3
-
-        //cs42l83_headset_enable_off
-        //cs42l83_power_off_codec_output
-        //cs42l83_headset_rcv_enable_off
-        //cs42l83_headset_power_off
-        //cs_8409_headset_amp_disable_TDM_proper - full
-        //cs42l83_headset_enable_off
-        //cs42l83_power_off_codec_output
-
-        //cs_8409_external_device_unsolicited_response
-        //cs_8409_read_status_and_clear_interrupt
-        //read_gpio_status
-        //read_gpio_status
-        //cs42l83_read_status_and_clear_interrupt
-        //read_gpio_status
-        //cs42l83_disambiguate_ur_from_int
-        //read_gpio_status
 
         codec_dbg(codec, "cs_8409_disable_headset_mike_streaming end\n");
 }
 
 static void cs_8409_headcapture_real(struct hda_codec *codec)
 {
-        struct cs8409_spec *spec = codec->spec;
+        struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
         codec_dbg(codec, "cs_8409_headcapture_real start\n");
 
-        if (spec->headset_enable == 0)
+        if (apple->headset_enable == 0)
         {
                 codec_dbg(codec, "cs_8409_headcapture_real enable 0\n");
         }
-        else if (spec->headset_enable == 1)
+        else if (apple->headset_enable == 1)
         {
                 codec_dbg(codec, "cs_8409_headcapture_real enable 1\n");
                 cs_8409_enable_headset_mike_streaming(codec);
         }
-        else if (spec->headset_enable == 2)
+        else if (apple->headset_enable == 2)
         {
                 codec_dbg(codec, "cs_8409_headcapture_real enable 2\n");
         }
@@ -5129,10 +3489,8 @@ static void cs_8409_headcapture_real(struct hda_codec *codec)
         codec_dbg(codec, "cs_8409_headcapture_real end\n");
 }
 
-
 static void cs_8409_headcapturestop_real(struct hda_codec *codec)
 {
-
         codec_dbg(codec, "cs_8409_headcapturestop_real start\n");
 
         cs_8409_disable_headset_mike_streaming(codec);
@@ -5140,32 +3498,30 @@ static void cs_8409_headcapturestop_real(struct hda_codec *codec)
         codec_dbg(codec, "cs_8409_headcapturestop_real end\n");
 }
 
-
-
 int cs_8409_boot_setup(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+	if (!spec || !apple || !apple->model) {
+		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
+			   codec->core.subsystem_id);
+		return -ENODEV;
+	}
 
 	cancel_delayed_work_sync(&spec->i2c_clk_work);
 	mutex_lock(&spec->i2c_mux);
 	spec->i2c_clck_enabled = 0;
 	mutex_unlock(&spec->i2c_mux);
 
-	if (!spec->apple_model) {
-		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
-			   codec->core.subsystem_id);
-		return -1;
-	}
-
 	return cs_8409_real_config(codec);
 }
 
 static void cs_8409_play_setup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	codec_dbg(codec, "cs_8409_play_setup\n");
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_play_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5174,10 +3530,9 @@ static void cs_8409_play_setup(struct hda_codec *codec)
 
 static void cs_8409_play_cleanup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	codec_dbg(codec, "cs_8409_play_cleanup\n");
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_playstop_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5186,9 +3541,9 @@ static void cs_8409_play_cleanup(struct hda_codec *codec)
 
 static void cs_8409_capture_setup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_capture_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5197,118 +3552,86 @@ static void cs_8409_capture_setup(struct hda_codec *codec)
 
 static void cs_8409_capture_cleanup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_capturestop_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
 			   codec->core.subsystem_id);
 }
 
-
 static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *codec, unsigned int res);
 
 static void cs_8409_perform_external_device_unsolicited_responses(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
-	struct unsol_item *unsol_entry = NULL;
-	struct unsol_item *unsol_temp = NULL;
-	if (!list_empty(&spec->unsol_list)) {
-		codec_dbg(codec, "cs_8409_perform_external_device_unsolicited_responses UNSOL start\n");
-		list_for_each_entry_safe(unsol_entry, unsol_temp, &spec->unsol_list, list)
-		{
-			list_del_init(&unsol_entry->list);
-			// pigs this gets complicated - these might issue other unsol responses
-			cs_8409_cs42l83_unsolicited_response_finalize(codec, unsol_entry->res);
-			if (unsol_entry->idx < ARRAY_SIZE(spec->unsol_items_prealloc_used))
-				spec->unsol_items_prealloc_used[unsol_entry->idx] = 0;
-			memset(unsol_entry, 0, sizeof(struct unsol_item));
-		}
-		codec_dbg(codec, "cs_8409_perform_external_device_unsolicited_responses UNSOL end\n");
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	struct unsol_item *unsol_entry;
+
+	while (apple && !list_empty(&apple->unsol_list)) {
+		unsigned int res;
+
+		unsol_entry = list_first_entry(&apple->unsol_list, struct unsol_item, list);
+		list_del_init(&unsol_entry->list);
+		res = unsol_entry->res;
+		if (unsol_entry->idx < ARRAY_SIZE(apple->unsol_items_prealloc_used))
+			apple->unsol_items_prealloc_used[unsol_entry->idx] = 0;
+		memset(unsol_entry, 0, sizeof(*unsol_entry));
+		cs_8409_cs42l83_unsolicited_response_finalize(codec, res);
 	}
 }
 
 void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int res)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	// not clear if want to use the GPIO pins apparently passed in res to determine
-	// if want to do interrupt checking here and if no interrupts then to do
-	// some other unsolicited response function (not seen any such unsolicited responses yet)
-	// without checking the unsolicited block status
+	if (!apple)
+		return;
 
-	// now think dont need a list - we can only have 1 outstanding unsolicted interrupt request
-	// we may get multiple unsolicited interrupt requests - but they all will have same GPIO status (0x26)
-	// and we determine the exact interrupt by reading the cs42l83 registers - which we are trying to avoid
-	// clashing with other verbs
-	// it may be that we get multiple interrupt flags to handle when we do read - not seen so far
-
-	if (spec->block_unsol)
-	{
+	if (apple->block_unsol) {
 		int itm;
 		int new_itm = -1;
-		codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response -     UNSOL BLOCKED\n");
-		for (itm=0; itm<10; itm++)
-			if (spec->unsol_items_prealloc_used[itm] == 0) { new_itm = itm; break; }
-		if (new_itm < 0)
-		{
-			codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - IGNORING UNSOL RESPONSE!!\n");
+
+		for (itm = 0; itm < ARRAY_SIZE(apple->unsol_items_prealloc_used); itm++) {
+			if (apple->unsol_items_prealloc_used[itm] == 0) {
+				new_itm = itm;
+				break;
+			}
+		}
+		if (new_itm < 0) {
+			codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - IGNORING UNSOL RESPONSE\n");
 			return;
 		}
-		spec->unsol_items_prealloc_used[new_itm] = 1;
-		memset(&(spec->unsol_items_prealloc[new_itm]), 0, sizeof(struct unsol_item));
-                spec->unsol_items_prealloc[new_itm].res = res;
-                spec->unsol_items_prealloc[new_itm].idx = new_itm;
-		list_add_tail(&(spec->unsol_items_prealloc[new_itm].list), &spec->unsol_list);
-		codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - UNSOL response stored\n");
+		apple->unsol_items_prealloc_used[new_itm] = 1;
+		memset(&apple->unsol_items_prealloc[new_itm], 0, sizeof(struct unsol_item));
+		apple->unsol_items_prealloc[new_itm].res = res;
+		apple->unsol_items_prealloc[new_itm].idx = new_itm;
+		list_add_tail(&apple->unsol_items_prealloc[new_itm].list, &apple->unsol_list);
 		return;
-        }
-        else
-		codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - NOT UNSOL BLOCKED\n");
-
-        // so it appears we need to block unsol responses while doing unsol responses
-	// this is probably not the way to do this but still havent figured out how to use locking properly
-	// as this needs to be interruptible because some of these functions take a long time
-	// I think if we get here we cannot have been blocked so list maybe always empty
-	// whats not clear is if list_for_each_entry_safe is safe for addition also
-	spec->block_unsol = 1;
-
-	cs_8409_cs42l83_unsolicited_response_finalize(codec, res);
-
-	if (!list_empty(&spec->unsol_list))
-	{
-		codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - performing blocked responses start\n");
-		cs_8409_perform_external_device_unsolicited_responses(codec);
-		codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - performing blocked responses end\n");
 	}
 
-	spec->block_unsol = 0;
+	apple->block_unsol = 1;
+	cs_8409_cs42l83_unsolicited_response_finalize(codec, res);
+	if (!list_empty(&apple->unsol_list))
+		cs_8409_perform_external_device_unsolicited_responses(codec);
+	apple->block_unsol = 0;
 }
 
 static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *codec, unsigned int res)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	{
-		if (spec->headset_phase == 0)
-		{
-			codec_dbg(codec, "cs_8409_external_device_unsolicited_response_finalize - phase is 0 - skipping\n");
-			return;
-		}
+	if (!apple || apple->headset_phase == 0)
+		return;
 
-
-		// note the data version will only play thro the headphones for a single time
-		cs_8409_external_device_unsolicited_response(codec, 0, 1);
-	}
+	cs_8409_external_device_unsolicited_response(codec, 0, 1);
 }
-
 
 static void cs_8409_headplay_setup(struct hda_codec *codec, bool enable_output)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_headplay_real(codec, enable_output);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5317,9 +3640,9 @@ static void cs_8409_headplay_setup(struct hda_codec *codec, bool enable_output)
 
 static void cs_8409_headplay_cleanup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_headplaystop_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5328,9 +3651,9 @@ static void cs_8409_headplay_cleanup(struct hda_codec *codec)
 
 static void cs_8409_headcapture_setup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_headcapture_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
@@ -5339,368 +3662,203 @@ static void cs_8409_headcapture_setup(struct hda_codec *codec)
 
 static void cs_8409_headcapture_cleanup(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (spec->apple_model)
+	if (apple && apple->model)
 		cs_8409_headcapturestop_real(codec);
 	else
 		codec_warn(codec, "UNKNOWN subsystem id 0x%08x\n",
 			   codec->core.subsystem_id);
 }
 
-
 void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
                                unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
                                int action)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple;
+
+	if (WARN_ON_ONCE(!codec))
+		return;
+	apple = cs8409_apple_state(codec);
+	if (!apple)
+		return;
 
 	if (action == HDA_GEN_PCM_ACT_PREPARE) {
-		struct timespec64 curtim;
-		ktime_get_real_ts64(&curtim);
-		spec->play_init_count++;
-		codec_dbg(codec, "command cs_8409_pcm_playback_pre_prepare_hook HOOK PREPARE init %d %d last %lld cur %lld\n",spec->play_init,spec->play_init_count,spec->last_play_time.tv_sec,curtim.tv_sec);
-		if (1) {
+		apple->play_init_count++;
 
-			// in the new way we set the stream up here using the passed data
-			// - this does not actually update the stream format here but sets the cached parameters
-			// so the cs_8409_really_update_stream_format will cause the updates to occur
-                        // note we explicitly set the channel id - dont see another way yet
+		cs_8409_store_stream_format(codec, 0x02, stream_tag, format);
+		cs_8409_store_stream_format(codec, 0x03, stream_tag, format);
+		cs_8409_store_stream_format(codec, 0x0a, stream_tag, format);
 
-                        cs_8409_store_stream_format(codec, 0x02, stream_tag, format);
+		apple->stream_channels = (substream && substream->runtime) ?
+					 substream->runtime->channels : 2;
 
-                        cs_8409_store_stream_format(codec, 0x03, stream_tag, format);
-
-                        cs_8409_store_stream_format(codec, 0x0a, stream_tag, format);
-
-                        // save number of actual stream channels
-                        spec->stream_channels = (substream && substream->runtime) ?
-                                                substream->runtime->channels : 2;
-		}
-
-		if (spec->play_init_count == 1) {
-			// for the moment have junky test here
-			if (spec->jack_present)
-			{
-				// for the moment I think this works for both MB 14,1 and 14,3 - same hda and headphone chip
-				// note that so far only the headphone chip seems to generate unsol responses usually
-				spec->block_unsol = 1;
-				// we need to split this to deal with capture only setup
-				// and capture with play setup
-				// note this does mean we setup the mike in a different order to OSX
-				// if we are capturing with playing - because the capture setup seems to be done
-				// first on Linux and we dont know at that stage if we will be playing
-				if (spec->have_mike)
-				{
-					// actually we always need to do cs_8409_headplay_setup - here we are about to play
-					// - what this possibly would allow is the apple way of doing a pre-setup
-					// so here we would switch between doing a full setup or a partial setup
-					if (spec->headset_play_format_setup_needed)
-					{
+		if (apple->play_init_count == 1) {
+			if (apple->jack_present) {
+				apple->block_unsol = 1;
+				if (apple->have_mike) {
+					if (apple->headset_play_format_setup_needed) {
 						cs_8409_headplay_setup(codec, true);
-						spec->headset_play_format_setup_needed = 0;
-					}
-					else
-					{
+						apple->headset_play_format_setup_needed = 0;
+					} else {
 						cs_8409_really_update_stream_format(codec, 0x0a, 1, 2, 0);
 						cs_8409_apple_unmute_hp(codec);
 					}
-					// we only setup capturing if we are actually doing capturing
-				}
-				else
-				{
+				} else {
 					cs_8409_headplay_setup(codec, true);
+					apple->headset_play_format_setup_needed = 0;
 				}
+			} else {
+				cs_8409_play_setup(codec);
 			}
-			else {
-			        cs_8409_play_setup(codec);
-			}
-			codec_dbg(codec, "command cs_8409_pcm_playback_pre_prepare_hook setup play called\n");
-
-			// I dont now understand how this worked - the codes above ALWAYS reset the stream format
-			// to the OSX format
-			// and unless I force a stream update here there will be a stream format difference
-			// yet it appears it worked - even tho sometimes there was no format update after this routine
-			// now I dont know why
-
-
-			// so we need to force the stream to be re-set here
-			// problem is it appears hda_codec caches the stream format and id and only updates if changed
-			// and there doesnt seem to be a good way to force an update
-
-			// this routine doesnt seem to be nid specific - so explicitly fix the known nids here
-			// no longer needed now we set the stream format correctly above
-			// so when snd_hda_multi_out_analog_prepare is called after this routine it should do nothing
-			// as we will have cached and set the right format now
-
-
-			spec->playing = 0;
-
-
-			spec->play_init = 1;
+			apple->playing = 0;
 		} else {
-			/* Keep HDA converter stream tag/format/channel mapping synced
+			/*
+			 * Keep HDA converter stream tag/format/channel mapping synced
 			 * across repeated prepare calls (e.g. XRUN recovery) without
-			 * re-running heavy I2C amp initialization. */
-			if (spec->jack_present) {
+			 * re-running heavy I2C amp initialization.
+			 */
+			if (apple->jack_present) {
 				cs_8409_really_update_stream_format(codec, 0x0a, 1, 2, 0);
 			} else {
 				cs_8409_really_update_stream_format(codec, 0x02, 1, 2, 0);
 				cs_8409_really_update_stream_format(codec, 0x03, 1, 2,
-								    (spec->stream_channels == 2) ? 0 : 2);
+								    (apple->stream_channels == 2) ? 0 : 2);
 			}
 		}
 	}
 }
 
-
-void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action)
+void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
+			       struct snd_pcm_substream *substream, int action)
 {
-
-	struct cs8409_spec *spec;
+	struct cs8409_apple_state *apple;
 
 	if (WARN_ON_ONCE(!codec))
 		return;
-	spec = codec->spec;
-
-	// so finally getting a handle on ordering here
-	// we need to do the OSX setup in the OPEN section
-	// as the generic hda format and stream setup is done BEFORE the PREPARE hook
-	// (theres a good chance we only need to do this once at least as long as machine doesnt sleep)
-	// (or we could just override the prepare function completely)
-	// I now think the noise was caused by mis-match between the stream format and the nid setup format
-	// (because the generic setup was done before the OSX setup and the actual streamed format is slightly different)
-	// (the hda documentation says these really need to match)
-	// It appears the 8409 setup can handle at least some differences in the stream format
-	// as long as we set the nid to format the kernel is sending
-	// certainly seems to handle S24_LE or S32_LE differences (OSX format is always S24_3LE)
-
+	apple = cs8409_apple_state(codec);
+	if (!apple)
+		return;
 
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
-		//struct hda_cvt_setup_apple *p = NULL;
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook open\n");
-		spec->play_init_count = 0;
-
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook open end\n");
+		apple->play_init_count = 0;
 	} else if (action == HDA_GEN_PCM_ACT_PREPARE) {
-		// so this comes AFTER the stream format, frequency setup verbs are sent for the pcm stream
-		struct timespec64 curtim;
-		ktime_get_real_ts64(&curtim);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook HOOK PREPARE init %d last %lld cur %lld\n",spec->play_init,spec->last_play_time.tv_sec,curtim.tv_sec);
-		//power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
-		// this is where we need to finally unset the block_unsol
-		// - which also means this is where we should check for unsolicited responses
-		spec->block_unsol = 0;
-		if (!list_empty(&spec->unsol_list))
-		{
-			codec_dbg(codec, "cs_8409_playback_pcm_hook - performing UNSOL responses\n");
+		apple->block_unsol = 0;
+		if (!list_empty(&apple->unsol_list))
 			cs_8409_perform_external_device_unsolicited_responses(codec);
-		}
-		spec->playing = 1;
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook HOOK PREPARE end\n");
+		apple->playing = 1;
 	} else if (action == HDA_GEN_PCM_ACT_CLEANUP) {
-		// so this also comes AFTER the stream format, frequency cleanup verbs are sent for the pcm stream
-		int power_chk = 0;
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook HOOK CLEANUP\n");
-        	power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook power check 0x01 3 %d\n", power_chk);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook jack_present %d\n",spec->jack_present);
-		spec->playing = 0;
-		spec->play_init_count = 0;
-		// for the moment have junky test here
-		if (spec->jack_present)
-		{
-			// for the moment I think this works for both MB 14,1 and 14,3 - same hda and headphone chip
-			// note that so far only the headphone chip seems to generate unsol responses usually
-			spec->block_unsol = 1;
-			if (!(spec->capturing && spec->capturing_headset)) {
+		apple->playing = 0;
+		apple->play_init_count = 0;
+		if (apple->jack_present) {
+			apple->block_unsol = 1;
+			if (!(apple->capturing && apple->capturing_headset)) {
 				cs_8409_headplay_cleanup(codec);
-				spec->headset_play_format_setup_needed = 1;
+				apple->headset_play_format_setup_needed = 1;
 			} else {
 				cs_8409_apple_mute_hp(codec);
 			}
+		} else {
+			cs_8409_play_cleanup(codec);
 		}
-                else
-		        cs_8409_play_cleanup(codec);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook done play down\n");
-		spec->block_unsol = 0;
-		if (!list_empty(&spec->unsol_list))
-		{
-			codec_dbg(codec, "cs_8409_playback_pcm_hook - performing UNSOL responses\n");
+		apple->block_unsol = 0;
+		if (!list_empty(&apple->unsol_list))
 			cs_8409_perform_external_device_unsolicited_responses(codec);
-		}
-        	power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook power check 0x01 4 %d\n", power_chk);
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook HOOK CLEANUP end\n");
-	} else if (action == HDA_GEN_PCM_ACT_CLOSE) {
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook close\n");
-		codec_dbg(codec, "command cs_8409_playback_pcm_hook close end\n");
 	}
-
 }
-
 
 void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
                                unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
                                int action)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_apple_state *apple;
+
+	if (WARN_ON_ONCE(!codec))
+		return;
+	apple = cs8409_apple_state(codec);
+	if (!apple)
+		return;
 
 	if (action == HDA_GEN_PCM_ACT_PREPARE) {
 		hda_nid_t nid = cs_8409_get_active_capture_nid(codec, hinfo);
 
-		spec->capture_init_count++;
-		codec_dbg(codec, "command cs_8409_pcm_capture_pre_prepare_hook HOOK PREPARE init %d %d\n",spec->capture_init,spec->capture_init_count);
-
-		// I think this is the same for intmike or headset mike
+		apple->capture_init_count++;
 		cs_8409_store_stream_format(codec, nid, stream_tag, format);
 
-		if (spec->capture_init_count == 1) {
-			// for the moment have junky test here
-			if (spec->jack_present && spec->have_mike) {
-				spec->block_unsol = 1;
-				spec->capturing_headset = 1;
-				// so it seems if we have a headset mike we always enable the
-				// headphones even if just capturing
-				if (spec->headset_play_format_setup_needed)
-				{
-					cs_8409_headplay_setup(codec, spec->playing != 0);
-					spec->headset_play_format_setup_needed = 0;
+		if (apple->capture_init_count == 1) {
+			if (apple->jack_present && apple->have_mike) {
+				apple->block_unsol = 1;
+				apple->capturing_headset = 1;
+				if (apple->headset_play_format_setup_needed) {
+					cs_8409_headplay_setup(codec, apple->playing != 0);
+					apple->headset_play_format_setup_needed = 0;
 				}
-				if (spec->headset_capture_format_setup_needed)
-				{
+				if (apple->headset_capture_format_setup_needed) {
 					cs_8409_headcapture_setup(codec);
-					spec->headset_capture_format_setup_needed = 0;
+					apple->headset_capture_format_setup_needed = 0;
 				}
-			}
-			else {
-				spec->capturing_headset = 0;
+			} else {
+				apple->capturing_headset = 0;
 				cs_8409_capture_setup(codec);
 			}
-			codec_dbg(codec, "command cs_8409_capture_pcm_hook setup capture called\n");
-
-			spec->capturing = 0;
-
-
-			spec->capture_init = 1;
+			apple->capturing = 0;
 		}
 	}
 }
 
-void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action)
+void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
+			      struct snd_pcm_substream *substream, int action)
 {
+	struct cs8409_apple_state *apple;
 
-        //struct cs8409_spec *spec = codec->spec;
-
-        struct cs8409_spec *spec = NULL;
-
-        codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK init called\n");
-
-
-        codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK init post stack\n");
-
-        if (WARN_ON_ONCE(!codec))
-                return;
-
-        codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK init  - CODEC NOT NULL\n");
-
-
-        spec = codec->spec;
-
-
-	// so now no setup is done here - we only check for unsolicited responses
-	// - we do do cleanup for the CLEANUP action
+	if (WARN_ON_ONCE(!codec))
+		return;
+	apple = cs8409_apple_state(codec);
+	if (!apple)
+		return;
 
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
-		//struct hda_cvt_setup_apple *p = NULL;
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook open\n");
-		spec->capture_init_count = 0;
-
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook open end\n");
+		apple->capture_init_count = 0;
 	} else if (action == HDA_GEN_PCM_ACT_PREPARE) {
-		// so this comes AFTER the stream format, frequency setup verbs are sent for the pcm stream
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK PREPARE init %d\n",spec->capture_init);
-		// this is where we need to finally unset the block_unsol
-		// - which also means this is where we should check for unsolicited responses
-		spec->block_unsol = 0;
-		if (!list_empty(&spec->unsol_list))
-		{
-			codec_dbg(codec, "cs_8409_capture_pcm_hook - performing UNSOL responses\n");
+		apple->block_unsol = 0;
+		if (!list_empty(&apple->unsol_list))
 			cs_8409_perform_external_device_unsolicited_responses(codec);
-		}
-		spec->capturing = 1;
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK PREPARE end\n");
+		apple->capturing = 1;
 	} else if (action == HDA_GEN_PCM_ACT_CLEANUP) {
-		// so this also comes AFTER the stream format, frequency cleanup verbs are sent for the pcm stream
-		int power_chk = 0;
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK CLEANUP\n");
-		power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook power check 0x01 3 %d\n", power_chk);
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook jack_present %d\n",spec->jack_present);
-		spec->capturing = 0;
-		spec->capture_init_count = 0;
-		// for the moment have junky test here
-		if (spec->capturing_headset)
-		{
-			// for the moment I think this works for both MB 14,1 and 14,3 - same hda and headphone chip
-			// note that so far only the headphone chip seems to generate unsol responses usually
-			spec->block_unsol = 1;
-			if (spec->headset_capture_format_setup_needed == 0)
-			{
+		apple->capturing = 0;
+		apple->capture_init_count = 0;
+		if (apple->capturing_headset) {
+			apple->block_unsol = 1;
+			if (apple->headset_capture_format_setup_needed == 0) {
 				cs_8409_headcapture_cleanup(codec);
-				spec->headset_capture_format_setup_needed = 1;
+				apple->headset_capture_format_setup_needed = 1;
 			}
-			if (!spec->playing)
-			{
-				if (spec->headset_play_format_setup_needed == 0)
-				{
-					cs_8409_headplay_cleanup(codec);
-					spec->headset_play_format_setup_needed = 1;
-				}
+			if (!apple->playing && apple->headset_play_format_setup_needed == 0) {
+				cs_8409_headplay_cleanup(codec);
+				apple->headset_play_format_setup_needed = 1;
 			}
-			spec->capturing_headset = 0;
+			apple->capturing_headset = 0;
+		} else {
+			cs_8409_capture_cleanup(codec);
 		}
-                else
-		        cs_8409_capture_cleanup(codec);
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook done capture down\n");
-		spec->block_unsol = 0;
-		if (!list_empty(&spec->unsol_list))
-		{
-			codec_dbg(codec, "cs_8409_capture_pcm_hook - performing UNSOL responses\n");
+		apple->block_unsol = 0;
+		if (!list_empty(&apple->unsol_list))
 			cs_8409_perform_external_device_unsolicited_responses(codec);
-		}
-		power_chk = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_POWER_STATE, 0);
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook power check 0x01 4 %d\n", power_chk);
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook HOOK CLEANUP end\n");
-	} else if (action == HDA_GEN_PCM_ACT_CLOSE) {
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook close\n");
-		codec_dbg(codec, "command cs_8409_capture_pcm_hook close end\n");
 	}
-
 }
 
-
-// this version runs all explicit commands as logged on OSX
 static int cs_8409_real_config(struct hda_codec *codec)
 {
-	unsigned int tmpstate1 = -1;
-	unsigned int tmpstate2 = -1;
-	unsigned int tmpstate3 = -1;
-	unsigned int tmpstate4 = -1;
+	int err;
 
-	codec_dbg(codec, "cs8409_real_config\n");
+	err = cs_8409_boot_setup_real(codec);
+	if (err < 0)
+		return err;
 
-	cs_8409_boot_setup_real(codec);
-
-	// check what power state of these nodes is - Apple does not do this
-	tmpstate1 = snd_hda_sync_power_state(codec, 0x48, AC_PWRST_D0);
-	tmpstate2 = snd_hda_sync_power_state(codec, 0x49, AC_PWRST_D0);
-	tmpstate3 = snd_hda_sync_power_state(codec, 0x4a, AC_PWRST_D0);
-	tmpstate4 = snd_hda_sync_power_state(codec, 0x4b, AC_PWRST_D0);
-
-	codec_dbg(codec, "cs8409_real_config power 0x48 %d 0x49 %d 0x4a %d 0x4b %d\n",tmpstate1,tmpstate2,tmpstate3,tmpstate4);
-
-	codec_dbg(codec, "cs8409_real_config end\n");
+	snd_hda_sync_power_state(codec, 0x48, AC_PWRST_D0);
+	snd_hda_sync_power_state(codec, 0x49, AC_PWRST_D0);
+	snd_hda_sync_power_state(codec, 0x4a, AC_PWRST_D0);
+	snd_hda_sync_power_state(codec, 0x4b, AC_PWRST_D0);
 
 	return 0;
 }

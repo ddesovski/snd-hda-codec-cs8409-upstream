@@ -41,10 +41,12 @@ static int cs8409_parse_auto_config(struct hda_codec *codec)
 		for (i = 0; i < spec->gen.input_mux.num_items; i++) {
 			int idx = spec->gen.dyn_adc_idx[i];
 
-			if (done & (1 << idx))
+			if (idx < 0 || idx >= ARRAY_SIZE(spec->gen.adc_nids) || idx >= 32)
+				continue;
+			if (done & (1U << idx))
 				continue;
 			snd_hda_gen_fix_pin_power(codec, spec->gen.adc_nids[idx]);
-			done |= 1 << idx;
+			done |= 1U << idx;
 		}
 	}
 
@@ -85,8 +87,12 @@ static inline void cs8409_vendor_coef_set(struct hda_codec *codec, unsigned int 
 
 int cs8409_vendor_coef_get_locked(struct hda_codec *codec, unsigned int idx)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
 	int retval;
+
+	if (!codec || !codec->spec)
+		return -ENODEV;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	retval = cs8409_vendor_coef_get(codec, idx);
@@ -97,7 +103,11 @@ int cs8409_vendor_coef_get_locked(struct hda_codec *codec, unsigned int idx)
 void cs8409_vendor_coef_set_locked(struct hda_codec *codec, unsigned int idx,
 				   unsigned int coef)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
+
+	if (!codec || !codec->spec)
+		return;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	if (idx == CS8409_DEV_CFG1)
@@ -109,9 +119,13 @@ void cs8409_vendor_coef_set_locked(struct hda_codec *codec, unsigned int idx,
 int cs8409_vendor_coef_update(struct hda_codec *codec, unsigned int idx,
 			      unsigned int mask, unsigned int val)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
 	int cur;
 	unsigned int new_val;
+
+	if (!codec || !codec->spec)
+		return -ENODEV;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	cur = cs8409_vendor_coef_get(codec, idx);
@@ -154,12 +168,18 @@ static void cs8409_apple_i2c_prepare(struct hda_codec *codec)
  */
 void cs8409_disable_i2c_clock(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
+	int cur;
+
+	if (!codec || !codec->spec)
+		return;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	if (spec->i2c_clck_enabled) {
-		cs8409_vendor_coef_set(spec->codec, 0x0,
-			       cs8409_vendor_coef_get(spec->codec, 0x0) & 0xfffffff7);
+		cur = cs8409_vendor_coef_get(spec->codec, 0x0);
+		if ((unsigned int)cur != (unsigned int)-1)
+			cs8409_vendor_coef_set(spec->codec, 0x0, (unsigned int)cur & ~0x8U);
 		spec->i2c_clck_enabled = 0;
 	}
 	mutex_unlock(&spec->i2c_mux);
@@ -192,7 +212,12 @@ void cs8409_disable_i2c_clock_worker(struct work_struct *work)
  */
 void cs8409_enable_i2c_clock(struct hda_codec *codec)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
+	int cur;
+
+	if (!codec || !codec->spec)
+		return;
+	spec = codec->spec;
 
 	if (spec->apple)
 		cs8409_apple_i2c_prepare(codec);
@@ -206,8 +231,11 @@ void cs8409_enable_i2c_clock(struct hda_codec *codec)
 	cancel_delayed_work(&spec->i2c_clk_work);
 
 	if (!spec->i2c_clck_enabled) {
-		cs8409_vendor_coef_set(codec, 0x0, cs8409_vendor_coef_get(codec, 0x0) | 0x8);
-		spec->i2c_clck_enabled = 1;
+		cur = cs8409_vendor_coef_get(codec, 0x0);
+		if ((unsigned int)cur != (unsigned int)-1) {
+			cs8409_vendor_coef_set(codec, 0x0, (unsigned int)cur | 0x8U);
+			spec->i2c_clck_enabled = 1;
+		}
 	}
 	queue_delayed_work(system_power_efficient_wq, &spec->i2c_clk_work, msecs_to_jiffies(25));
 }
@@ -222,9 +250,17 @@ void cs8409_enable_i2c_clock(struct hda_codec *codec)
 static int cs8409_i2c_wait_complete(struct hda_codec *codec)
 {
 	unsigned int retval;
+	int ret;
 
-	return read_poll_timeout(cs8409_vendor_coef_get, retval, retval & 0x18,
-		CS42L42_I2C_SLEEP_US, CS42L42_I2C_TIMEOUT_US, false, codec, CS8409_I2C_STS);
+	ret = read_poll_timeout(cs8409_vendor_coef_get, retval,
+				retval == (unsigned int)-1 || (retval & 0x18),
+				CS42L42_I2C_SLEEP_US, CS42L42_I2C_TIMEOUT_US, false,
+				codec, CS8409_I2C_STS);
+	if (ret < 0)
+		return ret;
+	if (retval == (unsigned int)-1)
+		return -EIO;
+	return 0;
 }
 
 /**
@@ -251,7 +287,10 @@ static void cs8409_set_i2c_dev_addr(struct hda_codec *codec, unsigned int addr)
  */
 static int cs8409_i2c_set_page(struct sub_codec *scodec, unsigned int i2c_reg)
 {
-	struct hda_codec *codec = scodec->codec;
+	struct hda_codec *codec = READ_ONCE(scodec->codec);
+
+	if (!codec)
+		return -ENODEV;
 
 	if (scodec->paged && (scodec->last_page != (i2c_reg >> 8))) {
 		cs8409_vendor_coef_set(codec, CS8409_I2C_QWRITE, i2c_reg >> 8);
@@ -272,15 +311,28 @@ static int cs8409_i2c_set_page(struct sub_codec *scodec, unsigned int i2c_reg)
  */
 int cs8409_i2c_read(struct sub_codec *scodec, unsigned int addr)
 {
-	struct hda_codec *codec = scodec->codec;
-	struct cs8409_spec *spec = codec->spec;
+	struct hda_codec *codec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
 	unsigned int read_data;
 
-	if (scodec->suspended)
+	if (!scodec)
+		return -ENODEV;
+
+	codec = READ_ONCE(scodec->codec);
+	if (!codec || !codec->spec)
+		return -ENODEV;
+
+	spec = codec->spec;
+
+	if (READ_ONCE(scodec->suspended))
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	if (READ_ONCE(scodec->suspended)) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EPERM;
+	}
 	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
@@ -294,6 +346,8 @@ int cs8409_i2c_read(struct sub_codec *scodec, unsigned int addr)
 
 	/* Register in bits 15-8 and the data in 7-0 */
 	read_data = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD);
+	if (read_data == (unsigned int)-1)
+		goto error;
 
 	mutex_unlock(&spec->i2c_mux);
 
@@ -315,15 +369,33 @@ error:
  */
 int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq, int count)
 {
-	struct hda_codec *codec = scodec->codec;
-	struct cs8409_spec *spec = codec->spec;
+	struct hda_codec *codec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
+	unsigned int read_data;
 	int i;
 
-	if (scodec->suspended)
+	if (!scodec)
+		return -ENODEV;
+	if (count < 0 || (count > 0 && !seq))
+		return -EINVAL;
+	if (count == 0)
+		return 0;
+
+	codec = READ_ONCE(scodec->codec);
+	if (!codec || !codec->spec)
+		return -ENODEV;
+
+	spec = codec->spec;
+
+	if (READ_ONCE(scodec->suspended))
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	if (READ_ONCE(scodec->suspended)) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EPERM;
+	}
 	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
@@ -338,7 +410,10 @@ int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq,
 		if (cs8409_i2c_wait_complete(codec) < 0)
 			goto error;
 
-		seq[i].value = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD) & 0xff;
+		read_data = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD);
+		if (read_data == (unsigned int)-1)
+			goto error;
+		seq[i].value = read_data & 0xff;
 	}
 
 	mutex_unlock(&spec->i2c_mux);
@@ -347,7 +422,8 @@ int cs8409_i2c_bulk_read(struct sub_codec *scodec, struct cs8409_i2c_param *seq,
 
 error:
 	mutex_unlock(&spec->i2c_mux);
-	codec_err(codec, "I2C Bulk Write Failed 0x%02x\n", scodec->addr);
+	codec_err(codec, "I2C Bulk Read Failed 0x%02x : 0x%04x\n",
+		  scodec->addr, seq[i].addr);
 	return -EIO;
 }
 
@@ -361,14 +437,27 @@ error:
  */
 int cs8409_i2c_write(struct sub_codec *scodec, unsigned int addr, unsigned int value)
 {
-	struct hda_codec *codec = scodec->codec;
-	struct cs8409_spec *spec = codec->spec;
+	struct hda_codec *codec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
 
-	if (scodec->suspended)
+	if (!scodec)
+		return -ENODEV;
+
+	codec = READ_ONCE(scodec->codec);
+	if (!codec || !codec->spec)
+		return -ENODEV;
+
+	spec = codec->spec;
+
+	if (READ_ONCE(scodec->suspended))
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	if (READ_ONCE(scodec->suspended)) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EPERM;
+	}
 
 	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
@@ -402,15 +491,32 @@ error:
 int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i2c_param *seq,
 			  int count)
 {
-	struct hda_codec *codec = scodec->codec;
-	struct cs8409_spec *spec = codec->spec;
+	struct hda_codec *codec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
 	int i;
 
-	if (scodec->suspended)
+	if (!scodec)
+		return -ENODEV;
+	if (count < 0 || (count > 0 && !seq))
+		return -EINVAL;
+	if (count == 0)
+		return 0;
+
+	codec = READ_ONCE(scodec->codec);
+	if (!codec || !codec->spec)
+		return -ENODEV;
+
+	spec = codec->spec;
+
+	if (READ_ONCE(scodec->suspended))
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	if (READ_ONCE(scodec->suspended)) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EPERM;
+	}
 	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
@@ -437,7 +543,8 @@ int cs8409_i2c_bulk_write(struct sub_codec *scodec, const struct cs8409_i2c_para
 
 error:
 	mutex_unlock(&spec->i2c_mux);
-	codec_err(codec, "I2C Bulk Write Failed 0x%02x\n", scodec->addr);
+	codec_err(codec, "I2C Bulk Write Failed 0x%02x : 0x%04x\n",
+		  scodec->addr, seq[i].addr);
 	return -EIO;
 }
 
@@ -461,15 +568,28 @@ void cs8409_i2c_reset_cache(struct hda_codec *codec)
 int cs8409_i2c_update_bits(struct sub_codec *scodec, unsigned int addr,
 			   unsigned int mask, unsigned int value)
 {
-	struct hda_codec *codec = scodec->codec;
-	struct cs8409_spec *spec = codec->spec;
+	struct hda_codec *codec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
 	unsigned int cur, new_val;
 
-	if (scodec->suspended)
+	if (!scodec)
+		return -ENODEV;
+
+	codec = READ_ONCE(scodec->codec);
+	if (!codec || !codec->spec)
+		return -ENODEV;
+
+	spec = codec->spec;
+
+	if (READ_ONCE(scodec->suspended))
 		return -EPERM;
 
 	mutex_lock(&spec->i2c_mux);
+	if (READ_ONCE(scodec->suspended)) {
+		mutex_unlock(&spec->i2c_mux);
+		return -EPERM;
+	}
 	cs8409_enable_i2c_clock(codec);
 	cs8409_set_i2c_dev_addr(codec, scodec->addr);
 
@@ -481,7 +601,10 @@ int cs8409_i2c_update_bits(struct sub_codec *scodec, unsigned int addr,
 	if (cs8409_i2c_wait_complete(codec) < 0)
 		goto error;
 
-	cur = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD) & 0x0ff;
+	cur = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD);
+	if (cur == (unsigned int)-1)
+		goto error;
+	cur &= 0x0ff;
 	new_val = (cur & ~mask) | (value & mask);
 
 	i2c_reg_data = ((addr << 8) & 0x0ff00) | (new_val & 0x0ff);
@@ -501,9 +624,13 @@ error:
 int cs8409_i2c_read_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
 			    unsigned int reg)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
 	unsigned int read_data;
+
+	if (!codec || !codec->spec)
+		return -ENODEV;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	cs8409_enable_i2c_clock(codec);
@@ -515,6 +642,8 @@ int cs8409_i2c_read_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
 		goto error;
 
 	read_data = cs8409_vendor_coef_get(codec, CS8409_I2C_QREAD);
+	if (read_data == (unsigned int)-1)
+		goto error;
 	mutex_unlock(&spec->i2c_mux);
 	return read_data & 0x0ff;
 
@@ -527,8 +656,12 @@ error:
 int cs8409_i2c_write_unpaged(struct hda_codec *codec, unsigned int i2c_addr,
 			     unsigned int reg, unsigned int value)
 {
-	struct cs8409_spec *spec = codec->spec;
+	struct cs8409_spec *spec;
 	unsigned int i2c_reg_data;
+
+	if (!codec || !codec->spec)
+		return -ENODEV;
+	spec = codec->spec;
 
 	mutex_lock(&spec->i2c_mux);
 	cs8409_enable_i2c_clock(codec);
@@ -734,33 +867,58 @@ int cs42l42_volume_put(struct snd_kcontrol *kctrl, struct snd_ctl_elem_value *uc
 {
 	struct hda_codec *codec = snd_kcontrol_chip(kctrl);
 	struct cs8409_spec *spec = codec->spec;
-	struct sub_codec *cs42l42 = spec->scodecs[get_amp_index(kctrl)];
+	struct sub_codec *cs42l42;
 	int chs = get_amp_channels(kctrl);
 	unsigned int ofs = get_amp_offset(kctrl);
 	long *valp = uctrl->value.integer.value;
+	int change = 0;
+	s8 clamped;
+
+	if (!spec)
+		return -ENODEV;
+	cs42l42 = spec->scodecs[get_amp_index(kctrl)];
+	if (!cs42l42)
+		return -ENODEV;
 
 	switch (ofs) {
 	case CS42L42_VOL_DAC:
-		if (chs & BIT(0))
-			cs42l42->vol[ofs] = *valp;
+		if (chs & BIT(0)) {
+			clamped = clamp_t(long, *valp, CS42L42_HP_VOL_REAL_MIN,
+					  CS42L42_HP_VOL_REAL_MAX);
+			if (cs42l42->vol[ofs] != clamped) {
+				cs42l42->vol[ofs] = clamped;
+				change = 1;
+			}
+		}
 		if (chs & BIT(1)) {
 			valp++;
-			cs42l42->vol[ofs + 1] = *valp;
+			clamped = clamp_t(long, *valp, CS42L42_HP_VOL_REAL_MIN,
+					  CS42L42_HP_VOL_REAL_MAX);
+			if (cs42l42->vol[ofs + 1] != clamped) {
+				cs42l42->vol[ofs + 1] = clamped;
+				change = 1;
+			}
 		}
-		if (spec->playback_started)
+		if (change && spec->playback_started)
 			cs42l42_mute(cs42l42, CS42L42_VOL_DAC, chs, false);
 		break;
 	case CS42L42_VOL_ADC:
-		if (chs & BIT(0))
-			cs42l42->vol[ofs] = *valp;
-		if (spec->capture_started)
+		if (chs & BIT(0)) {
+			clamped = clamp_t(long, *valp, CS42L42_AMIC_VOL_REAL_MIN,
+					  CS42L42_AMIC_VOL_REAL_MAX);
+			if (cs42l42->vol[ofs] != clamped) {
+				cs42l42->vol[ofs] = clamped;
+				change = 1;
+			}
+		}
+		if (change && spec->capture_started)
 			cs42l42_mute(cs42l42, CS42L42_VOL_ADC, chs, false);
 		break;
 	default:
 		break;
 	}
 
-	return 0;
+	return change;
 }
 
 static void cs42l42_playback_pcm_hook(struct hda_pcm_stream *hinfo,
@@ -1074,7 +1232,7 @@ static void cs42l42_resume(struct sub_codec *cs42l42)
 	snd_hda_codec_write(codec, CS8409_PIN_AFG, 0, AC_VERB_SET_GPIO_DATA, spec->gpio_data);
 	usleep_range(10000, 15000);
 
-	cs42l42->suspended = 0;
+	WRITE_ONCE(cs42l42->suspended, 0);
 
 	/* Initialize CS42L42 companion codec */
 	cs8409_i2c_bulk_write(cs42l42, cs42l42->init_seq, cs42l42->init_seq_num);
@@ -1105,6 +1263,7 @@ static void cs42l42_suspend(struct sub_codec *cs42l42)
 	struct hda_codec *codec = cs42l42->codec;
 	struct cs8409_spec *spec = codec->spec;
 	int reg_cdc_status = 0;
+	int ret;
 	const struct cs8409_i2c_param cs42l42_pwr_down_seq[] = {
 		{ CS42L42_DAC_CTL2, 0x02 },
 		{ CS42L42_HS_CLAMP_DISABLE, 0x00 },
@@ -1121,14 +1280,16 @@ static void cs42l42_suspend(struct sub_codec *cs42l42)
 
 	cs8409_i2c_bulk_write(cs42l42, cs42l42_pwr_down_seq, ARRAY_SIZE(cs42l42_pwr_down_seq));
 
-	if (read_poll_timeout(cs8409_i2c_read, reg_cdc_status,
-			(reg_cdc_status & 0x1), CS42L42_PDN_SLEEP_US, CS42L42_PDN_TIMEOUT_US,
-			true, cs42l42, CS42L42_CODEC_STATUS) < 0)
+	ret = read_poll_timeout(cs8409_i2c_read, reg_cdc_status,
+				(reg_cdc_status < 0 || (reg_cdc_status & 0x1)),
+				CS42L42_PDN_SLEEP_US, CS42L42_PDN_TIMEOUT_US,
+				true, cs42l42, CS42L42_CODEC_STATUS);
+	if (ret < 0 || reg_cdc_status < 0)
 		codec_warn(codec, "Timeout waiting for PDN_DONE for CS42L42\n");
 
 	/* Power down CS42L42 ASP/EQ/MIX/HP */
 	cs8409_i2c_write(cs42l42, CS42L42_PWR_CTL2, 0x9C);
-	cs42l42->suspended = 1;
+	WRITE_ONCE(cs42l42->suspended, 1);
 	cs42l42->last_page = 0;
 	cs42l42->hp_jack_in = 0;
 	cs42l42->mic_jack_in = 0;
@@ -1143,9 +1304,20 @@ static void cs8409_free(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 
-	/* Cancel i2c clock disable timer, and disable clock if left enabled */
-	cancel_delayed_work_sync(&spec->i2c_clk_work);
-	cs8409_disable_i2c_clock(codec);
+	if (spec) {
+		if (spec->num_scodecs > 0) {
+			cs8409_enable_ur(codec, 0);
+			if (codec->bus)
+				flush_work(&codec->bus->core.unsol_work);
+		}
+
+		/* Cancel i2c clock disable timer, and disable clock if left enabled */
+		cancel_delayed_work_sync(&spec->i2c_clk_work);
+		cs8409_disable_i2c_clock(codec);
+
+		if (spec->exec_verb)
+			codec->core.exec_verb = spec->exec_verb;
+	}
 
 	snd_hda_gen_free(codec);
 }
@@ -1176,18 +1348,18 @@ static void cs8409_cs42l42_jack_unsol_event(struct hda_codec *codec, unsigned in
 	if (res & cs42l42->irq_mask)
 		return;
 
-	if (cs42l42_jack_unsol_event(cs42l42)) {
+	if (cs42l42_jack_unsol_event(cs42l42) > 0) {
 		snd_hda_set_pin_ctl(codec, CS8409_CS42L42_SPK_PIN_NID,
 				    cs42l42->hp_jack_in ? 0 : PIN_OUT);
 		/* Report jack*/
 		jk = snd_hda_jack_tbl_get_mst(codec, CS8409_CS42L42_HP_PIN_NID, 0);
 		if (jk)
-			snd_hda_jack_unsol_event(codec, (jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
+			snd_hda_jack_unsol_event(codec, ((unsigned int)jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
 							AC_UNSOL_RES_TAG);
 		/* Report jack*/
 		jk = snd_hda_jack_tbl_get_mst(codec, CS8409_CS42L42_AMIC_PIN_NID, 0);
 		if (jk)
-			snd_hda_jack_unsol_event(codec, (jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
+			snd_hda_jack_unsol_event(codec, ((unsigned int)jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
 							 AC_UNSOL_RES_TAG);
 	}
 }
@@ -1277,10 +1449,14 @@ static int cs8409_cs42l42_exec_verb(struct hdac_device *dev, unsigned int cmd, u
 {
 	struct hda_codec *codec = container_of(dev, struct hda_codec, core);
 	struct cs8409_spec *spec = codec->spec;
-	struct sub_codec *cs42l42 = spec->scodecs[CS8409_CODEC0];
+	struct sub_codec *cs42l42;
 
 	unsigned int nid = ((cmd >> 20) & 0x07f);
 	unsigned int verb = ((cmd >> 8) & 0x0fff);
+
+	if (!spec || !spec->scodecs[CS8409_CODEC0])
+		return -ENODEV;
+	cs42l42 = spec->scodecs[CS8409_CODEC0];
 
 	/* CS8409 pins have no AC_PINSENSE_PRESENCE
 	 * capabilities. We have to intercept 2 calls for pins 0x24 and 0x34
@@ -1304,6 +1480,8 @@ static int cs8409_cs42l42_exec_verb(struct hdac_device *dev, unsigned int cmd, u
 		break;
 	}
 
+	if (!spec->exec_verb)
+		return -ENODEV;
 	return spec->exec_verb(dev, cmd, flags, res);
 }
 
@@ -1437,28 +1615,28 @@ static void dolphin_jack_unsol_event(struct hda_codec *codec, unsigned int res)
 	struct hda_jack_tbl *jk;
 
 	cs42l42 = spec->scodecs[CS8409_CODEC0];
-	if (!cs42l42->suspended && (~res & cs42l42->irq_mask) &&
-	    cs42l42_jack_unsol_event(cs42l42)) {
+	if (cs42l42 && !READ_ONCE(cs42l42->suspended) && (~res & cs42l42->irq_mask) &&
+	    cs42l42_jack_unsol_event(cs42l42) > 0) {
 		jk = snd_hda_jack_tbl_get_mst(codec, DOLPHIN_HP_PIN_NID, 0);
 		if (jk)
 			snd_hda_jack_unsol_event(codec,
-						 (jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
+						 ((unsigned int)jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
 						  AC_UNSOL_RES_TAG);
 
 		jk = snd_hda_jack_tbl_get_mst(codec, DOLPHIN_AMIC_PIN_NID, 0);
 		if (jk)
 			snd_hda_jack_unsol_event(codec,
-						 (jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
+						 ((unsigned int)jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
 						  AC_UNSOL_RES_TAG);
 	}
 
 	cs42l42 = spec->scodecs[CS8409_CODEC1];
-	if (!cs42l42->suspended && (~res & cs42l42->irq_mask) &&
-	    cs42l42_jack_unsol_event(cs42l42)) {
+	if (cs42l42 && !READ_ONCE(cs42l42->suspended) && (~res & cs42l42->irq_mask) &&
+	    cs42l42_jack_unsol_event(cs42l42) > 0) {
 		jk = snd_hda_jack_tbl_get_mst(codec, DOLPHIN_LO_PIN_NID, 0);
 		if (jk)
 			snd_hda_jack_unsol_event(codec,
-						 (jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
+						 ((unsigned int)jk->tag << AC_UNSOL_RES_TAG_SHIFT) &
 						  AC_UNSOL_RES_TAG);
 	}
 }
@@ -1510,10 +1688,14 @@ static int dolphin_exec_verb(struct hdac_device *dev, unsigned int cmd, unsigned
 {
 	struct hda_codec *codec = container_of(dev, struct hda_codec, core);
 	struct cs8409_spec *spec = codec->spec;
-	struct sub_codec *cs42l42 = spec->scodecs[CS8409_CODEC0];
+	struct sub_codec *cs42l42;
 
 	unsigned int nid = ((cmd >> 20) & 0x07f);
 	unsigned int verb = ((cmd >> 8) & 0x0fff);
+
+	if (!spec || !spec->scodecs[CS8409_CODEC0] || !spec->scodecs[CS8409_CODEC1])
+		return -ENODEV;
+	cs42l42 = spec->scodecs[CS8409_CODEC0];
 
 	/* CS8409 pins have no AC_PINSENSE_PRESENCE
 	 * capabilities. We have to intercept calls for CS42L42 pins
@@ -1540,6 +1722,8 @@ static int dolphin_exec_verb(struct hdac_device *dev, unsigned int cmd, unsigned
 		break;
 	}
 
+	if (!spec->exec_verb)
+		return -ENODEV;
 	return spec->exec_verb(dev, cmd, flags, res);
 }
 
@@ -1763,6 +1947,13 @@ static int cs8409_resume_cb(struct hda_codec *codec)
 
 	if (spec && spec->apple)
 		return cs8409_apple_resume(codec);
+	if (codec->core.afg) {
+		int ret = cs8409_init(codec);
+
+		if (ret < 0)
+			return ret;
+		snd_hda_regmap_sync(codec);
+	}
 	return 0;
 }
 
