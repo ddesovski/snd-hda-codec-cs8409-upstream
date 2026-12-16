@@ -73,8 +73,6 @@ static void cs_8409_store_stream_format(struct hda_codec *codec, hda_nid_t nid, 
 		codec_dbg(codec, "cs_8409_store_stream_format cached    tag 0x%08x chnl 0x%08x fmt 0x%08x\n", papl->stream_tag, papl->channel_id, papl->format_id);
 	} else
 		codec_err(codec, "cs_8409_store_stream_format bad nid 0x%02x FAIL!!\n", nid);
-
-	codec_dbg(codec, "end cs_8409_store_stream_format\n");
 }
 
 static void switch_input_src(struct hda_codec *codec)
@@ -83,7 +81,6 @@ static void switch_input_src(struct hda_codec *codec)
 	struct hda_input_mux *imux = &spec->input_mux;
 	struct nid_path *path;
 	int i, c, nums;
-	codec_dbg(codec, "switch_input_src enter\n");
 
 	nums = spec->num_adc_nids;
 
@@ -115,8 +112,6 @@ static void switch_input_src(struct hda_codec *codec)
 			}
 		}
 	}
-
-	codec_dbg(codec, "switch_input_src exit\n");
 }
 
 void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset)
@@ -133,7 +128,6 @@ static int cs_8409_real_config(struct hda_codec *codec);
 
 static void setup_reset_and_clear(struct hda_codec *codec)
 {
-	codec_dbg(codec, "setup_reset_and_clear\n");
 	snd_hda_double_reset(codec);
 	cs8409_i2c_reset_cache(codec);
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
@@ -176,8 +170,6 @@ static void init_for_node_vendor(struct hda_codec *codec)
 {
 	int coef_idx = 0x1a;
 
-	codec_dbg(codec, "command init_for_node_vendor start\n");
-
 	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
 	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008);
 
@@ -200,8 +192,6 @@ static void init_for_node_vendor(struct hda_codec *codec)
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000);
-
-	codec_dbg(codec, "command init_for_node_vendor end\n");
 }
 
 static const unsigned int cs42l83_irq_status_regs[] = {
@@ -250,8 +240,6 @@ static void determine_speaker_id(struct hda_codec *codec)
 	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
 	int i, retval;
 
-	codec_dbg(codec, "command determine_speaker_id start\n");
-
 	if (!model)
 		return;
 
@@ -268,14 +256,10 @@ static void determine_speaker_id(struct hda_codec *codec)
 			  "command determine_speaker_id gpio mask 0x%x data 0x%08x\n",
 			  mask, retval);
 	}
-
-	codec_dbg(codec, "command determine_speaker_id end\n");
 }
 
 static void enable_GPIforUR(struct hda_codec *codec, int mask)
 {
-	codec_dbg(codec, "command enable_GPIforUR start\n");
-
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK, mask);
 
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION, 0x00000000);
@@ -285,16 +269,12 @@ static void enable_GPIforUR(struct hda_codec *codec, int mask)
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0x00000001);
 
 	snd_hda_codec_write(codec, codec->core.afg, 0, 0x7f0, 0x000000b7);
-
-	codec_dbg(codec, "command enable_GPIforUR end\n");
 }
 
 static void cs42l83_external_control_GPIO(struct hda_codec *codec, int mask)
 {
 	static const u32 gpio_data[2] = { 0x00000000, 0x00000002 };
 	unsigned int i;
-
-	codec_dbg(codec, "command cs42l83_external_control_GPIO start\n");
 
 	for (i = 0; i < ARRAY_SIZE(gpio_data); i++) {
 		snd_hda_codec_write(codec, codec->core.afg, 0,
@@ -304,8 +284,6 @@ static void cs42l83_external_control_GPIO(struct hda_codec *codec, int mask)
 		snd_hda_codec_write(codec, codec->core.afg, 0,
 				    AC_VERB_SET_GPIO_MASK, mask);
 	}
-
-	codec_dbg(codec, "command cs42l83_external_control_GPIO end\n");
 }
 
 static void cs42l83_reset(struct hda_codec *codec)
@@ -313,15 +291,12 @@ static void cs42l83_reset(struct hda_codec *codec)
 	cs8409_i2c_reset_cache(codec);
 
 	cs42l83_clear_irq_status_regs(codec, true);
-
-	codec_dbg(codec, "command cs42l83_reset end\n");
 }
 
 static int cs42l83_device_id(struct hda_codec *codec)
 {
 	int retval_dev;
 	int retval_rev;
-	int ret_id;
 
 	retval_dev = cs42l83_i2c_read(codec, CS42L42_DEVID_AB);
 	if (retval_dev < 0)
@@ -330,11 +305,7 @@ static int cs42l83_device_id(struct hda_codec *codec)
 	if (retval_rev < 0)
 		return retval_rev;
 
-	ret_id = ((retval_dev & 0xff) << 16) | (retval_rev & 0xff);
-
-	codec_dbg(codec, "command cs42l83_device_id end\n");
-
-	return ret_id;
+	return ((retval_dev & 0xff) << 16) | (retval_rev & 0xff);
 }
 
 static const struct cs8409_i2c_param cs42l83_inithw_clamp_mask_seq[] = {
@@ -360,8 +331,6 @@ static const struct cs8409_i2c_param cs42l83_inithw_vpmon_pll_mask_seq[] = {
 
 static void cs42l83_inithw(struct hda_codec *codec)
 {
-	codec_dbg(codec, "command cs42l83_inithw start\n");
-
 	cs42l83_i2c_read(codec, CS42L42_PWR_CTL3);
 	cs42l83_i2c_write(codec, CS42L42_PWR_CTL3, 0x0022);
 
@@ -387,8 +356,6 @@ static void cs42l83_inithw(struct hda_codec *codec)
 
 	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f);
-
-	codec_dbg(codec, "command cs42l83_inithw end\n");
 }
 
 static void setup_amp_gpio(struct hda_codec *codec,
@@ -397,14 +364,12 @@ static void setup_amp_gpio(struct hda_codec *codec,
 	if (!model || !model->amp_gpio_mask)
 		return;
 
-	codec_dbg(codec, "command setup_amp_gpio start\n");
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DIRECTION,
 			    model->amp_gpio_dir);
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_DATA,
 			    model->amp_gpio_data);
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_GPIO_MASK,
 			    model->amp_gpio_mask);
-	codec_dbg(codec, "command setup_amp_gpio end\n");
 }
 
 static const struct cs8409_i2c_param tas5764_reset_seq[] = {
@@ -460,8 +425,6 @@ static void cs42l83_mic_detect(struct hda_codec *codec)
 	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
 
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f);
-
-	codec_dbg(codec, "command cs42l83_mic_detect end\n");
 }
 
 static void cs42l83_tip_sense(struct hda_codec *codec, int invert)
@@ -472,28 +435,18 @@ static void cs42l83_tip_sense(struct hda_codec *codec, int invert)
 		cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00e0);
 	else
 		cs42l83_i2c_write(codec, CS42L42_TIPSENSE_CTL, 0x00c0);
-
-	codec_dbg(codec, "command cs42l83_tip_sense end\n");
 }
 
-static int tdm_in_use(struct hda_codec *codec, int where_flag)
+static void tdm_in_use(struct hda_codec *codec)
 {
 	int coef_ret;
 	int coef_idx;
 
-	codec_dbg(codec, "command tdmInUse start %d\n", where_flag);
-
 	for (coef_idx = ASP1_A_TX_CTRL1; coef_idx <= 0x57; coef_idx++) {
 		coef_ret = cs8409_vendor_coef_get_locked(codec, coef_idx);
-		if ((short)coef_ret >= 0) {
-			codec_dbg(codec, "command tdmInUse 1 end %d\n", where_flag);
-			return 1;
-		}
+		if (coef_ret >= 0 && (short)coef_ret >= 0)
+			return;
 	}
-
-	codec_dbg(codec, "command tdmInUse 0 end %d\n", where_flag);
-
-	return 0;
 }
 
 static int cs42l83_headphone_sense(struct hda_codec *codec)
@@ -706,7 +659,7 @@ static void cs_8409_setup_TDM_proper_amps12(struct hda_codec *codec)
 	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280);
 	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0x0020);
 
-	tdm_in_use(codec, 1);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
@@ -782,7 +735,7 @@ static void cs_8409_setup_TDM_proper_amps34(struct hda_codec *codec)
 	cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2);
 	cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x0860);
 
-	tdm_in_use(codec, 2);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
@@ -1011,7 +964,7 @@ static void cs_8409_disable_TDM_proper_amps12(struct hda_codec *codec)
 	cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2);
 	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x8820);
 
-	tdm_in_use(codec, 30);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
@@ -1042,7 +995,7 @@ static void cs_8409_disable_TDM_proper_amps34(struct hda_codec *codec)
 	cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x0000);
 	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0);
 
-	tdm_in_use(codec, 40);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, 0x7f0, 0x00000000);
@@ -1122,8 +1075,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 		return -ENODEV;
 	model = apple->model;
 
-	codec_dbg(codec, "command cs_8409_boot_setup_real start\n");
-
 	setup_reset_and_clear(codec);
 
 	init_read_all_nodes(codec);
@@ -1147,7 +1098,13 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
 	cs42l83_external_control_GPIO(codec, model->cs42l83_reset_mask);
 
-	cs42l83_device_id(codec);
+	retval = cs42l83_device_id(codec);
+	if (retval < 0)
+		codec_warn(codec, "cs_8409_boot_setup_real: cs42l83_device_id failed (%d)\n",
+			   retval);
+	else
+		codec_dbg(codec, "cs_8409_boot_setup_real: cs42l83 device id 0x%06x\n",
+			  retval);
 
 	cs42l83_inithw(codec);
 
@@ -1159,14 +1116,14 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
 	cs42l83_tip_sense(codec, model->tip_sense_invert);
 
-	cs42l83_plugin_interrupt_setup(codec);
+	cs42l83_det_int1_setup(codec, true);
 
 	retval = cs42l83_headphone_sense(codec);
 	codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval,
 		  (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
 	if (retval >= 0 && (retval & 0x80)) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real headphone ALREADY PLUGGED IN!!\n");
+		codec_dbg(codec, "cs_8409_boot_setup_real headphone ALREADY PLUGGED IN!!\n");
 		headset_on_boot = 1;
 	}
 
@@ -1216,7 +1173,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 		codec_dbg(codec, "cs_8409_boot_setup_real headphone sense 0x%x %s\n", retval, (retval >= 0 && (retval & 0x80)) ? "plugged in" : "not plugged in");
 
 		if (retval >= 0 && (retval & 0x80)) {
-			dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real headphone still plugged in!!\n");
+			codec_dbg(codec, "cs_8409_boot_setup_real headphone still plugged in!!\n");
 
 			cs_8409_check_status(codec, 10, 10);
 
@@ -1269,21 +1226,21 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 		if (retval)
 			cs_8409_external_device_unsolicited_response(codec, 1, 1);
 		else
-			dev_warn(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - headset detect - FAILED TO GET INTERRUPT!!\n");
+			codec_warn(codec, "cs_8409_boot_setup_real boot - headset detect - FAILED TO GET INTERRUPT!!\n");
 
 		if (apple->have_mike) {
-			dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of headset detect - ready for button detect\n");
+			codec_dbg(codec, "cs_8409_boot_setup_real boot - end of headset detect - ready for button detect\n");
 
 			retval = cs_8409_wait_for_interrupt(codec, 4, 50);
 
 			if (retval)
 				cs_8409_external_device_unsolicited_response(codec, 1, 1);
 			else
-				dev_warn(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - button detect - FAILED TO GET INTERRUPT!!\n");
+				codec_warn(codec, "cs_8409_boot_setup_real boot - button detect - FAILED TO GET INTERRUPT!!\n");
 
-			dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of button detect\n");
+			codec_dbg(codec, "cs_8409_boot_setup_real boot - end of button detect\n");
 		} else {
-			dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - end of headset detect - NO BUTTONS\n");
+			codec_dbg(codec, "cs_8409_boot_setup_real boot - end of headset detect - NO BUTTONS\n");
 		}
 
 		retval = cs42l83_headphone_sense(codec);
@@ -1299,9 +1256,14 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
 				cs42l83_mike_setup_audio_input(codec);
 
-				cs42l83_mike_enable(codec);
+				cs42l83_mike_set_enable(codec, true);
 
-				cs42l83_headset_mike_pin_enable(codec);
+				snd_hda_codec_write(codec, 0x3c, 0,
+						    AC_VERB_SET_PIN_WIDGET_CONTROL,
+						    0x00000020);
+				snd_hda_codec_write(codec, 0x3c, 0,
+						    AC_VERB_SET_PIN_WIDGET_CONTROL,
+						    0x00000020);
 
 				cs_8409_set_headset_input_src(codec, true);
 
@@ -1312,7 +1274,7 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 				if (retval)
 					cs_8409_external_device_unsolicited_response(codec, 1, 1);
 				else
-					dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot - button press response - no interrupts\n");
+					codec_dbg(codec, "cs_8409_boot_setup_real boot - button press response - no interrupts\n");
 			}
 		} else {
 			codec_dbg(codec, "cs_8409_boot_setup_real: boot headphone removed during init\n");
@@ -1322,8 +1284,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 			cs_8409_apple_mute_hp(codec);
 
 		apple->block_unsol = 0;
-
-		dev_dbg(hda_codec_dev(codec), "cs_8409_boot_setup_real boot CURRENT IMPLEMENTATION END!!\n");
 	} else {
 		cs_8409_setup_TDM_amps12(codec, 1, 1);
 
@@ -1390,8 +1350,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 		cs_8409_volume_set(codec, model->linein_amp_nid, 0x33);
 	}
 
-	codec_dbg(codec, "command cs_8409_boot_setup_real end\n");
-
 	return 0;
 }
 
@@ -1413,8 +1371,6 @@ static void cs_8409_play_real(struct hda_codec *codec)
 
 	apple->block_unsol = 1;
 
-	codec_dbg(codec, "command cs_8409_play_real start\n");
-
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
 	cs_8409_amps_enable_streaming(codec);
@@ -1422,14 +1378,10 @@ static void cs_8409_play_real(struct hda_codec *codec)
 	cs_8409_perform_external_device_unsolicited_responses(codec);
 
 	apple->block_unsol = 0;
-
-	codec_dbg(codec, "command cs_8409_play_real end\n");
 }
 
 static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs_8409_amps_disable_streaming start\n");
-
 	cs_8409_sync_converters(codec, false, false);
 
 	cs_8409_disable_amp_pair(codec, 0);
@@ -1443,8 +1395,6 @@ static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
 	cs_8409_disable_amp_pair(codec, 0);
 
 	cs_8409_disable_amp_pair(codec, 1);
-
-	codec_dbg(codec, "cs_8409_amps_disable_streaming end\n");
 }
 
 static void cs_8409_playstop_real(struct hda_codec *codec)
@@ -1456,8 +1406,6 @@ static void cs_8409_playstop_real(struct hda_codec *codec)
 		return;
 
 	apple->block_unsol = 1;
-
-	codec_dbg(codec, "command cs_8409_playstop_real start\n");
 
 	cs_8409_amps_disable_streaming(codec);
 
@@ -1474,8 +1422,6 @@ static void cs_8409_playstop_real(struct hda_codec *codec)
 	cs_8409_perform_external_device_unsolicited_responses(codec);
 
 	apple->block_unsol = 0;
-
-	codec_dbg(codec, "command cs_8409_playstop_real end\n");
 }
 
 static void cs_8409_capture_real(struct hda_codec *codec)
@@ -1488,8 +1434,6 @@ static void cs_8409_capture_real(struct hda_codec *codec)
 	model = apple->model;
 
 	apple->block_unsol = 1;
-
-	codec_dbg(codec, "command cs_8409_capture_real start\n");
 
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
@@ -1506,8 +1450,6 @@ static void cs_8409_capture_real(struct hda_codec *codec)
 	cs_8409_perform_external_device_unsolicited_responses(codec);
 
 	apple->block_unsol = 0;
-
-	codec_dbg(codec, "command cs_8409_capture_real end\n");
 }
 
 static void cs_8409_dmic_stream_reset(struct hda_codec *codec, hda_nid_t adc_nid,
@@ -1527,8 +1469,6 @@ static void cs_8409_capturestop_real(struct hda_codec *codec)
 	model = apple->model;
 
 	apple->block_unsol = 1;
-
-	codec_dbg(codec, "command cs_8409_capturestop_real start\n");
 
 	cs_8409_dmic_stream_conn_off(codec, model->intmike_adc_nid, true, 0x0000, 0x0000);
 	cs_8409_dmic_stream_conn_off(codec, model->linein_amp_nid, false, 0x0000, 0x0000);
@@ -1557,8 +1497,6 @@ static void cs_8409_capturestop_real(struct hda_codec *codec)
 	cs_8409_perform_external_device_unsolicited_responses(codec);
 
 	apple->block_unsol = 0;
-
-	codec_dbg(codec, "command cs_8409_capturestop_real end\n");
 }
 
 static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec);
@@ -1619,8 +1557,6 @@ static void cs_8409_check_status(struct hda_codec *codec, int msleeptim, int try
 	int retval = 0;
 	int loopcnt = 0;
 
-	codec_dbg(codec, "cs_8409_check_status start\n");
-
 	while (loopcnt < trycount) {
 		retval = read_gpio_status_check(codec);
 
@@ -1630,15 +1566,12 @@ static void cs_8409_check_status(struct hda_codec *codec, int msleeptim, int try
 
 		loopcnt++;
 	}
-	codec_dbg(codec, "cs_8409_check_status end\n");
 }
 
 static int cs_8409_wait_for_interrupt(struct hda_codec *codec, int msleeptim, int trycount)
 {
 	int retval = 0;
 	int loopcnt = 0;
-
-	codec_dbg(codec, "cs_8409_wait_for_interrupt start\n");
 
 	while (loopcnt < trycount) {
 		retval = read_gpio_status_check(codec);
@@ -1654,7 +1587,6 @@ static int cs_8409_wait_for_interrupt(struct hda_codec *codec, int msleeptim, in
 
 		loopcnt++;
 	}
-	codec_dbg(codec, "cs_8409_wait_for_interrupt end\n");
 
 	return 0;
 }
@@ -1668,8 +1600,6 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
 	int status = 0;
 	int loopmax = 11;
 	int loopcnt = 0;
-
-	codec_dbg(codec, "cs_8409_read_status_and_clear_interrupt start\n");
 
 	retval = read_gpio_status_check(codec);
 
@@ -1688,7 +1618,7 @@ static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec)
 		retval = read_gpio_status_check(codec);
 
 		if (loopcnt >= loopmax) {
-			dev_warn(hda_codec_dev(codec), "cs_8409_read_status_and_clear_interrupt - ERROR - max count exceeded\n");
+			codec_warn(codec, "cs_8409_read_status_and_clear_interrupt - ERROR - max count exceeded\n");
 			break;
 		}
 
@@ -1716,8 +1646,6 @@ static int cs42l83_read_status_and_clear_interrupt(struct hda_codec *codec)
 
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
-	codec_dbg(codec, "cs42l83_read_status_and_clear_interrupt start\n");
-
 	retval_det1 = cs42l83_i2c_read(codec, CS42L83_DET_INT1_STATUS);
 
 	retval_det2 = cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
@@ -1725,8 +1653,6 @@ static int cs42l83_read_status_and_clear_interrupt(struct hda_codec *codec)
 	retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_STATUS);
 
 	cs42l83_clear_irq_status_regs(codec, false);
-
-	codec_dbg(codec, "cs42l83_read_status_and_clear_interrupt end\n");
 
 	if (retval_det1 < 0)
 		retval_det1 = 0;
@@ -1749,15 +1675,11 @@ static int cs42l83_disambiguate_ur_from_int(struct hda_codec *codec)
 
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
-	codec_dbg(codec, "cs42l83_disambiguate_ur_from_int start\n");
-
 	retval_det1 = cs42l83_i2c_read(codec, CS42L42_DET_INT1_MASK);
 
 	retval_det2 = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 
 	retval_cdc = cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK);
-
-	codec_dbg(codec, "cs42l83_disambiguate_ur_from_int end\n");
 
 	if (retval_det1 < 0)
 		retval_det1 = 0xff;
@@ -1778,8 +1700,6 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 	int err, retval;
 	int loopcnt;
 
-	codec_dbg(codec, "cs42l83_set_power_state_on start\n");
-
 	err = cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, pre_mask, 0x0);
 	if (err < 0)
 		return;
@@ -1797,8 +1717,6 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 			   instate);
 
 	cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, post_mask, 0x0);
-
-	codec_dbg(codec, "cs42l83_set_power_state_on end\n");
 }
 
 static void cs42l83_headset_amp_setup_TDM_sample_rate(struct hda_codec *codec)
@@ -1842,7 +1760,7 @@ static void cs42l83_headset_amp_setup_TDM_proper(struct hda_codec *codec, int fu
 		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0x0040);
 	}
 
-	tdm_in_use(codec, 1);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f, 0x800f);
@@ -1876,7 +1794,7 @@ static void cs_8409_headset_amp_disable_TDM_proper(struct hda_codec *codec, int 
 		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
 	}
 
-	tdm_in_use(codec, 301);
+	tdm_in_use(codec);
 
 	if (full) {
 		cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
@@ -1923,7 +1841,7 @@ static void cs42l83_headset_mike_format_setup_enable(struct hda_codec *codec, in
 	cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
 	cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x0820);
 
-	tdm_in_use(codec, 201);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK);
@@ -1947,7 +1865,7 @@ static void cs42l83_headset_mike_format_setup_disable(struct hda_codec *codec,
 		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
 	}
 
-	tdm_in_use(codec, disable_asp2_clk ? 401 : 202);
+	tdm_in_use(codec);
 
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
 	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
@@ -2074,46 +1992,46 @@ static void cs_8409_interrupt_action(struct hda_codec *codec, int int_response)
 	}
 
 	if ((int_response & TIP_SENSE_PLUG) == TIP_SENSE_PLUG) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - plug in\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - plug in\n");
 		cs_8409_headset_plugin_event(codec);
 	} else if ((int_response & TIP_SENSE_UNPLUG) == TIP_SENSE_UNPLUG) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - unplug\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - unplug\n");
 		cs_8409_cs42l83_mark_jack(codec);
 		cs_8409_headset_unplug_event(codec);
 	} else if ((int_response & HSDET_AUTO_DONE) == HSDET_AUTO_DONE) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - headset detected\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - headset detected\n");
 
 		cs_8409_headset_type_detect_event(codec);
 
 		if (!(apple->have_mike)) {
 			cs_8409_cs42l83_mark_jack(codec);
 			cs_8409_plugin_event_continued(codec);
-			dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - headset detect no mike jack_report_sync\n");
+			codec_dbg(codec, "cs_8409_interrupt_action - headset detect no mike jack_report_sync\n");
 			cs_8409_cs42l83_jack_report_sync(codec);
 		}
 	} else if (int_response & BUTTON_DETECT_MAIN) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - buttons detected\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - buttons detected\n");
 		cs_8409_headset_button_detect_event(codec);
 
 		cs_8409_cs42l83_mark_jack(codec);
 
 		cs_8409_plugin_event_continued(codec);
 
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button detect jack_report_sync\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - button detect jack_report_sync\n");
 		cs_8409_cs42l83_jack_report_sync(codec);
 	} else if (((int_response & BUTTON_UP_PRESS) == BUTTON_UP_PRESS) ||
 		 ((int_response & BUTTON_DOWN_PRESS) == BUTTON_DOWN_PRESS) ||
 		 ((int_response & BUTTON_TOGGLE_UP_PRESS) == BUTTON_TOGGLE_UP_PRESS) ||
 		 ((int_response & BUTTON_TOGGLE_DOWN_PRESS) == BUTTON_TOGGLE_DOWN_PRESS)) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button event on \n");
+		codec_dbg(codec, "cs_8409_interrupt_action - button event on \n");
 		cs_8409_headset_button_event(codec, int_response);
 	} else if (((int_response & BUTTON_RELEASE) == BUTTON_RELEASE)) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - button event off \n");
+		codec_dbg(codec, "cs_8409_interrupt_action - button event off \n");
 		cs_8409_headset_button_event(codec, int_response);
 	} else if ((int_response & PDN_DONE) == PDN_DONE) {
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - power down\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - power down\n");
 	} else {
-		dev_warn(hda_codec_dev(codec), "cs_8409_interrupt_action - UNKNOWN INTERRUPT 0x%08x\n", int_response);
+		codec_warn(codec, "cs_8409_interrupt_action - UNKNOWN INTERRUPT 0x%08x\n", int_response);
 	}
 
 	return;
@@ -2128,8 +2046,6 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 
 	if (!spec || !apple || !apple->model)
 		return;
-
-	codec_dbg(codec, "cs_8409_plugin_event_continued start\n");
 
 	headset_plugged_in = cs42l83_is_headphone_plugged(codec);
 
@@ -2193,29 +2109,19 @@ static void cs_8409_plugin_event_continued(struct hda_codec *codec)
 			}
 		}
 	}
-
-	codec_dbg(codec, "cs_8409_plugin_event_continued end\n");
 }
 
 static void cs_8409_headset_plugin_event(struct hda_codec *codec)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	codec_dbg(codec, "cs_8409_headset_plugin_event pre  plugin handle_detect\n");
-
 	cs_8409_plugin_handle_detect(codec);
-
-	codec_dbg(codec, "cs_8409_headset_plugin_event post plugin handle_detect\n");
 
 	read_gpio_status_check(codec);
 
 	msleep(1800);
 
-	codec_dbg(codec, "cs_8409_headset_plugin_event pre  plugin complete_detect\n");
-
 	cs_8409_plugin_complete_detect(codec, 1);
-
-	codec_dbg(codec, "cs_8409_headset_plugin_event post plugin complete_detect\n");
 
 	if (apple->jack_present == 0) {
 		codec_dbg(codec, "cs_8409_headset_plugin_event: headphone gone before detect completed, handling as unplug\n");
@@ -2234,25 +2140,20 @@ static void cs_8409_plugin_handle_detect(struct hda_codec *codec)
 	apple->have_buttons = 0;
 	apple->headset_type = 0;
 
-	codec_dbg(codec, "cs_8409_plugin_handle_detect start\n");
-
 	WRITE_ONCE(apple->jack_present, 2);
 
-	cs42l83_headset_button_detect_interrupts_off(codec);
+	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
+	cs42l83_disable_button_interrupts(codec);
 
 	cs42l83_headset_set_hpout_clamp_disable(codec);
 
 	msleep(1);
-
-	codec_dbg(codec, "cs_8409_plugin_handle_detect end\n");
 }
 
 static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug)
 {
 	int retval;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-
-	codec_dbg(codec, "cs_8409_plugin_complete_detect start\n");
 
 	retval = cs42l83_headphone_sense(codec);
 
@@ -2268,10 +2169,10 @@ static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug)
 
 		cs42l83_power_hs_bias_on(codec);
 
-		cs42l83_enable_hs_auto_int_on(codec);
+		cs42l83_set_hs_auto_int(codec, true);
 
 		if (unplug)
-			cs42l83_unplug_interrupt_setup(codec);
+			cs42l83_det_int1_setup(codec, false);
 
 		cs42l83_set_hpout_pulldown_off(codec);
 
@@ -2284,8 +2185,6 @@ static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug)
 
 		codec_dbg(codec, "cs_8409_plugin_complete_detect: no headphone present\n");
 	}
-
-	codec_dbg(codec, "cs_8409_plugin_complete_detect end\n");
 }
 
 static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
@@ -2293,9 +2192,7 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 	int headset_type = 0;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	codec_dbg(codec, "cs_8409_headset_type_detect_event start\n");
-
-	cs42l83_enable_hs_auto_int_off(codec);
+	cs42l83_set_hs_auto_int(codec, false);
 
 	headset_type = cs42l83_headset_type(codec);
 	if (headset_type < 0) {
@@ -2311,17 +2208,17 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 	if (headset_type == 0x00) {
 		apple->headset_type = 1;
 		WRITE_ONCE(apple->have_mike, 1);
-		dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset has mike!!\n");
+		codec_dbg(codec, "cs_8409_headset_type_detect_event headset has mike!!\n");
 	} else if (headset_type == 0x01) {
 		apple->headset_type = 2;
 		WRITE_ONCE(apple->have_mike, 1);
-		dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset has mike!!\n");
+		codec_dbg(codec, "cs_8409_headset_type_detect_event headset has mike!!\n");
 	} else if (headset_type == 0x02) {
 		apple->headset_type = 3;
-		dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset does not have mike!!\n");
+		codec_dbg(codec, "cs_8409_headset_type_detect_event headset does not have mike!!\n");
 	} else if (headset_type == 0x03) {
 		apple->headset_type = 4;
-		dev_dbg(hda_codec_dev(codec), "cs_8409_headset_type_detect_event headset does not have mike!!\n");
+		codec_dbg(codec, "cs_8409_headset_type_detect_event headset does not have mike!!\n");
 	}
 
 	cs42l83_headset_detect_off(codec);
@@ -2351,8 +2248,6 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 
 		cs42l83_power_hs_bias_off(codec);
 	}
-
-	codec_dbg(codec, "cs_8409_headset_type_detect_event end\n");
 }
 
 static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
@@ -2360,8 +2255,6 @@ static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
 	int ret_button;
 	int ret_mike;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-
-	codec_dbg(codec, "cs_8409_headset_button_detect_event start\n");
 
 	ret_button = cs42l83_handle_button_detect(codec);
 
@@ -2377,9 +2270,7 @@ static void cs_8409_headset_button_detect_event(struct hda_codec *codec)
 	codec_dbg(codec, "cs_8409_headset_button_detect_event mike data 0x%08x\n", ret_mike);
 
 	if ((ret_mike & MIKE_CONNECT) != MIKE_CONNECT)
-		dev_err(hda_codec_dev(codec), "ERROR - has mike but mike not connected - not analyzed!!\n");
-
-	codec_dbg(codec, "cs_8409_headset_button_detect_event end\n");
+		codec_err(codec, "ERROR - has mike but mike not connected - not analyzed!!\n");
 }
 
 static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
@@ -2453,8 +2344,6 @@ static void cs_8409_headset_unplug_event(struct hda_codec *codec)
 {
 	int retval;
 
-	codec_dbg(codec, "cs_8409_headset_unplug_event start\n");
-
 	retval = cs42l83_headphone_sense(codec);
 
 	if (retval >= 0 && (retval & 0x80))
@@ -2464,8 +2353,6 @@ static void cs_8409_headset_unplug_event(struct hda_codec *codec)
 
 		cs_8409_unplug_handle_disconnect(codec);
 	}
-
-	codec_dbg(codec, "cs_8409_headset_unplug_event end\n");
 }
 
 static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
@@ -2477,11 +2364,9 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 	if (!spec || !apple || !apple->model)
 		return;
 
-	codec_dbg(codec, "cs_8409_unplug_handle_disconnect start\n");
+	cs42l83_det_int1_setup(codec, true);
 
-	cs42l83_plugin_interrupt_setup(codec);
-
-	cs42l83_enable_hs_auto_int_off(codec);
+	cs42l83_set_hs_auto_int(codec, false);
 
 	cs42l83_headset_detect2_off(codec);
 
@@ -2496,8 +2381,8 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 	retval = cs42l83_headphone_sense(codec);
 
 	if (retval >= 0 && (retval & 0x80)) {
-		dev_warn(hda_codec_dev(codec), "cs_8409_unplug_handle_disconnect headphone still sensed, re-arming unplug IRQ\n");
-		cs42l83_unplug_interrupt_setup(codec);
+		codec_warn(codec, "cs_8409_unplug_handle_disconnect headphone still sensed, re-arming unplug IRQ\n");
+		cs42l83_det_int1_setup(codec, false);
 		return;
 	} else if (retval >= 0) {
 		codec_dbg(codec, "cs_8409_unplug_handle_disconnect headphone not sensed - OK\n");
@@ -2507,12 +2392,10 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 		apple->button_release_pending = false;
 		snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
 
-		dev_dbg(hda_codec_dev(codec), "cs_8409_interrupt_action - unplug jack_report_sync\n");
+		codec_dbg(codec, "cs_8409_interrupt_action - unplug jack_report_sync\n");
 		cs_8409_cs42l83_jack_report_sync(codec);
 
 		if (apple->playing || apple->headset_play_format_setup_needed == 0) {
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 1 start\n");
-
 			cs42l83_headset_enable_off(codec);
 
 			cs42l83_power_off_codec_output(codec);
@@ -2530,19 +2413,12 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 			cs42l83_headset_enable_off(codec);
 
 			cs42l83_power_off_codec_output(codec);
-
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 1 end\n");
 		}
 
 		msleep(100);
 
-		if (apple->playing) {
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 2 start\n");
-
+		if (apple->playing)
 			cs_8409_amps_enable_streaming(codec);
-
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect playing 2 end\n");
-		}
 
 		if (!(apple->have_mike)) {
 			if (apple->capturing)
@@ -2559,12 +2435,10 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 			codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset not sensed - OK\n");
 
 			if (apple->have_mike && apple->headset_mic_configured) {
-				codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike start\n");
-
 				if (apple->capturing && apple->capturing_headset)
 					snd_hda_codec_cleanup_stream(codec, 0x1a);
 
-				cs42l83_mike_disable(codec);
+				cs42l83_mike_set_enable(codec, false);
 
 				cs42l83_power_onoff(codec, 0);
 
@@ -2587,8 +2461,6 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 					spec->gen.cur_adc = apple->model->intmike_adc_nid;
 					apple->capturing_headset = 0;
 				}
-
-				codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset have mike end\n");
 			}
 
 			if (apple->capturing)
@@ -2596,19 +2468,11 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 			else if (apple->playing || apple->have_mike)
 				cs_8409_inputs_set_power(codec, AC_PWRST_D3);
 
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable start\n");
-
 			cs42l83_headset_detect_off(codec);
 
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable 1\n");
-
 			cs42l83_headset_switch_control(codec);
-
-			codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset disable end\n");
 		}
 	}
-
-	codec_dbg(codec, "cs_8409_unplug_handle_disconnect headset about to reset vars\n");
 
 	WRITE_ONCE(apple->jack_present, 0);
 
@@ -2621,8 +2485,6 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 	apple->headset_play_format_setup_needed = 1;
 	apple->headset_capture_format_setup_needed = 1;
 	codec_dbg(codec, "cs_8409_unplug_handle_disconnect jack_present %d\n", apple->jack_present);
-
-	codec_dbg(codec, "cs_8409_unplug_handle_disconnect end\n");
 }
 
 bool cs_8409_apple_jack_changed(struct hda_codec *codec)
@@ -2692,26 +2554,12 @@ static void cs42l83_headset_play_setup_on(struct hda_codec *codec)
 
 static void cs42l83_headset_disable(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs42l83_headset_disable start\n");
-
-	codec_dbg(codec, "cs42l83_buffers_onoff start\n");
-
 	cs42l83_buffers_onoff(codec, 0);
-
-	codec_dbg(codec, "cs42l83_buffers_onoff end\n");
-	codec_dbg(codec, "cs42l83_power_onoff start\n");
-
 	cs42l83_power_onoff(codec, 0);
-
-	codec_dbg(codec, "cs42l83_power_onoff end\n");
-
-	codec_dbg(codec, "cs42l83_headset_disable end\n");
 }
 
 static void cs_8409_enable_headset_streaming(struct hda_codec *codec, bool enable_output)
 {
-	codec_dbg(codec, "cs_8409_enable_headset_streaming start\n");
-
 	read_gpio_status_check(codec);
 
 	cs42l83_headset_amp_format_setup(codec, 1, 1);
@@ -2723,35 +2571,18 @@ static void cs_8409_enable_headset_streaming(struct hda_codec *codec, bool enabl
 
 		cs42l83_headset_enable_on(codec);
 	}
-
-	codec_dbg(codec, "cs_8409_enable_headset_streaming end\n");
 }
 
 static void cs_8409_disable_headset_streaming(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs_8409_disable_headset_streaming start\n");
-
 	cs42l83_headset_enable_off(codec);
-
-	codec_dbg(codec, "cs_8409_disable_headset_streaming cs42l83_power_off_codec_output start\n");
-
 	cs42l83_power_off_codec_output(codec);
-
-	codec_dbg(codec, "cs_8409_disable_headset_streaming cs42l83_power_off_codec_output end\n");
-
 	cs42l83_headset_disable(codec);
 
 	cs_8409_headset_amp_format_setup_disable(codec, 1);
 
 	cs42l83_headset_enable_off(codec);
-
-	codec_dbg(codec, "cs_8409_disable_headset_streaming 1 cs42l83_power_off_codec_output start\n");
-
 	cs42l83_power_off_codec_output(codec);
-
-	codec_dbg(codec, "cs_8409_disable_headset_streaming 1 cs42l83_power_off_codec_output end\n");
-
-	codec_dbg(codec, "cs_8409_disable_headset_streaming end\n");
 }
 
 static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output)
@@ -2761,18 +2592,8 @@ static void cs_8409_headplay_real(struct hda_codec *codec, bool enable_output)
 	if (!apple || !apple->model)
 		return;
 
-	codec_dbg(codec, "cs_8409_headplay_real start\n");
-
-	if (apple->headset_enable == 0) {
-		codec_dbg(codec, "cs_8409_headplay_real enable 0\n");
-	} else if (apple->headset_enable == 1) {
-		codec_dbg(codec, "cs_8409_headplay_real enable 1\n");
+	if (apple->headset_enable == 1)
 		cs_8409_enable_headset_streaming(codec, enable_output);
-	} else if (apple->headset_enable == 2) {
-		codec_dbg(codec, "cs_8409_headplay_real enable 2\n");
-	}
-
-	codec_dbg(codec, "cs_8409_headplay_real end\n");
 }
 
 static void cs_8409_headplaystop_real(struct hda_codec *codec)
@@ -2782,17 +2603,11 @@ static void cs_8409_headplaystop_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 
-	codec_dbg(codec, "cs_8409_headplaystop_real start\n");
-
 	cs_8409_disable_headset_streaming(codec);
-
-	codec_dbg(codec, "cs_8409_headplaystop_real end\n");
 }
 
 static void cs_8409_enable_headset_mike_streaming(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs_8409_enable_headset_mike_streaming start\n");
-
 	read_gpio_status_check(codec);
 
 	cs42l83_headset_mike_format_setup_enable(codec, 0, 1);
@@ -2801,31 +2616,23 @@ static void cs_8409_enable_headset_mike_streaming(struct hda_codec *codec)
 
 	cs42l83_mike_setup_audio_input(codec);
 
-	cs42l83_mike_enable(codec);
+	cs42l83_mike_set_enable(codec, true);
 
 	cs42l83_set_power_state_on(codec, 1);
 
 	cs42l83_headset_mike_adc_unmutevol(codec, 1);
-
-	codec_dbg(codec, "cs_8409_enable_headset_mike_streaming end\n");
 }
 
 static void cs_8409_disable_headset_mike_streaming(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs_8409_disable_headset_mike_streaming start\n");
-
 	cs42l83_headset_mike_adc_unmutevol(codec, 0);
-
 	cs42l83_power_off_codec_input(codec);
-
-	cs42l83_mike_disable(codec);
+	cs42l83_mike_set_enable(codec, false);
 
 	cs42l83_headset_mike_format_setup_disable(codec, false);
 
 	cs42l83_headset_mike_adc_unmutevol(codec, 0);
 	cs42l83_power_off_codec_input(codec);
-
-	codec_dbg(codec, "cs_8409_disable_headset_mike_streaming end\n");
 }
 
 static void cs_8409_headcapture_real(struct hda_codec *codec)
@@ -2835,18 +2642,8 @@ static void cs_8409_headcapture_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 
-	codec_dbg(codec, "cs_8409_headcapture_real start\n");
-
-	if (apple->headset_enable == 0) {
-		codec_dbg(codec, "cs_8409_headcapture_real enable 0\n");
-	} else if (apple->headset_enable == 1) {
-		codec_dbg(codec, "cs_8409_headcapture_real enable 1\n");
+	if (apple->headset_enable == 1)
 		cs_8409_enable_headset_mike_streaming(codec);
-	} else if (apple->headset_enable == 2) {
-		codec_dbg(codec, "cs_8409_headcapture_real enable 2\n");
-	}
-
-	codec_dbg(codec, "cs_8409_headcapture_real end\n");
 }
 
 static void cs_8409_headcapturestop_real(struct hda_codec *codec)
@@ -2856,11 +2653,7 @@ static void cs_8409_headcapturestop_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 
-	codec_dbg(codec, "cs_8409_headcapturestop_real start\n");
-
 	cs_8409_disable_headset_mike_streaming(codec);
-
-	codec_dbg(codec, "cs_8409_headcapturestop_real end\n");
 }
 
 int cs_8409_boot_setup(struct hda_codec *codec)
