@@ -2250,6 +2250,7 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
 
 	if (!apple || !apple->have_buttons)
 		return;
+	lockdep_assert_held(&apple->mutex);
 
 	codec_dbg(codec, "cs_8409_headset_button_event  buttons 0x%08x\n", buttons);
 
@@ -2264,14 +2265,8 @@ static void cs_8409_headset_button_event(struct hda_codec *codec, int buttons)
 		apple->button_seq++;
 		snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, btn_state);
 		cs_8409_cs42l83_jack_report_sync(codec);
-		if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
-			if (READ_ONCE(apple->mutex_owner) == current) {
-				apple->button_release_pending = true;
-			} else {
-				snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
-				snd_hda_jack_report_sync(codec);
-			}
-		}
+		if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS))
+			apple->button_release_pending = true;
 	} else if (buttons & (BUTTON_RELEASE | BUTTON_TOGGLE_UP_PRESS)) {
 		snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
 		cs_8409_cs42l83_jack_report_sync(codec);
@@ -2484,6 +2479,7 @@ void cs_8409_apple_reconcile_jack(struct hda_codec *codec)
 
 	if (!apple)
 		return;
+	lockdep_assert_held(&apple->mutex);
 
 	/* Drain and dispatch any latched CS42L83 interrupt (active-low GPIO 0x01) */
 	cs_8409_external_device_unsolicited_response(codec, 0, 1);
@@ -2636,6 +2632,7 @@ int cs_8409_boot_setup(struct hda_codec *codec)
 			   codec->core.subsystem_id);
 		return -ENODEV;
 	}
+	lockdep_assert_held(&apple->mutex);
 
 	cancel_delayed_work_sync(&spec->i2c_clk_work);
 	mutex_lock(&spec->i2c_mux);
@@ -2651,6 +2648,7 @@ void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int 
 
 	if (!apple || apple->headset_phase == 0)
 		return;
+	lockdep_assert_held(&apple->mutex);
 	cs_8409_external_device_unsolicited_response(codec, 0, 1);
 }
 
@@ -2665,6 +2663,7 @@ void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct 
 	apple = cs8409_apple_state(codec);
 	if (!apple)
 		return;
+	lockdep_assert_held(&apple->mutex);
 
 	if (action == HDA_GEN_PCM_ACT_PREPARE) {
 		apple->play_init_count++;
@@ -2722,6 +2721,10 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
 	if (!apple)
 		return;
 
+	if (action == HDA_GEN_PCM_ACT_OPEN || action == HDA_GEN_PCM_ACT_PREPARE ||
+	    action == HDA_GEN_PCM_ACT_CLEANUP)
+		lockdep_assert_held(&apple->mutex);
+
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
 		apple->play_init_count = 0;
 	} else if (action == HDA_GEN_PCM_ACT_PREPARE) {
@@ -2753,6 +2756,7 @@ void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct h
 	apple = cs8409_apple_state(codec);
 	if (!apple)
 		return;
+	lockdep_assert_held(&apple->mutex);
 
 	if (action == HDA_GEN_PCM_ACT_PREPARE) {
 		hda_nid_t nid = cs_8409_get_active_capture_nid(codec, hinfo);
@@ -2790,6 +2794,10 @@ void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *co
 	apple = cs8409_apple_state(codec);
 	if (!apple)
 		return;
+
+	if (action == HDA_GEN_PCM_ACT_OPEN || action == HDA_GEN_PCM_ACT_PREPARE ||
+	    action == HDA_GEN_PCM_ACT_CLEANUP)
+		lockdep_assert_held(&apple->mutex);
 
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
 		apple->capture_init_count = 0;

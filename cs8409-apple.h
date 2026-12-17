@@ -12,7 +12,9 @@
 #include "cs8409.h"
 
 #include <linux/bitops.h>
+#include <linux/cleanup.h>
 #include <linux/delay.h>
+#include <linux/lockdep.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
 #include <linux/sched.h>
@@ -129,7 +131,6 @@ struct cs8409_apple_state {
 
 	/* Serializes jack handler, PCM prepare/cleanup, PM work, and mixer kctls */
 	struct mutex mutex;
-	struct task_struct *mutex_owner;
 	struct work_struct resume_jack_work;
 	struct notifier_block pm_nb;
 	bool pm_nb_registered;

@@ -19,58 +19,36 @@ static const struct sub_codec cs8409_cs42l83_codec_template = {
 	.no_type_dect = 0,
 };
 
-static bool cs_8409_apple_lock(struct cs8409_apple_state *apple)
-{
-	if (WARN_ON_ONCE(READ_ONCE(apple->mutex_owner) == current))
-		return false;
-	mutex_lock(&apple->mutex);
-	WRITE_ONCE(apple->mutex_owner, current);
-	return true;
-}
-
-static void cs_8409_apple_unlock(struct cs8409_apple_state *apple, bool locked)
-{
-	if (!locked)
-		return;
-	WRITE_ONCE(apple->mutex_owner, NULL);
-	mutex_unlock(&apple->mutex);
-}
-
-static void cs_8409_apple_unlock_and_report(struct hda_codec *codec, bool locked)
+static void cs_8409_apple_unlock_and_report(struct hda_codec *codec)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool report_jack = false;
-	bool release_button = false;
-	bool do_release_sync = false;
-	unsigned int btn_seq = 0;
+	bool report_jack, release_button, do_sync = false;
+	unsigned int btn_seq;
 
-	if (!locked || !apple)
+	if (!apple)
 		return;
-	if (apple->jack_report_pending) {
-		apple->jack_report_pending = false;
-		report_jack = true;
-	}
-	if (apple->button_release_pending) {
-		apple->button_release_pending = false;
-		release_button = true;
-		btn_seq = apple->button_seq;
-	}
-	WRITE_ONCE(apple->mutex_owner, NULL);
+	lockdep_assert_held(&apple->mutex);
+	report_jack = apple->jack_report_pending;
+	release_button = apple->button_release_pending;
+	btn_seq = apple->button_seq;
+	apple->jack_report_pending = false;
+	apple->button_release_pending = false;
 	mutex_unlock(&apple->mutex);
 
 	if (report_jack)
 		snd_hda_jack_report_sync(codec);
-	if (release_button) {
-		bool relocked = cs_8409_apple_lock(apple);
+	if (!release_button)
+		return;
 
+	scoped_guard(mutex, &apple->mutex) {
 		if (apple->button_seq == btn_seq) {
-			snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
-			do_release_sync = true;
+			snd_hda_jack_set_button_state(codec,
+						      CS8409_CS42L83_HP_PIN_NID, 0);
+			do_sync = true;
 		}
-		cs_8409_apple_unlock(apple, relocked);
-		if (do_release_sync)
-			snd_hda_jack_report_sync(codec);
 	}
+	if (do_sync)
+		snd_hda_jack_report_sync(codec);
 }
 
 /*
@@ -83,25 +61,22 @@ static int cs_8409_playback_pcm_prepare(struct hda_pcm_stream *hinfo,
 				unsigned int format,
 				struct snd_pcm_substream *substream)
 {
-	struct hda_gen_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked;
 
-	if (!spec || !apple)
+	if (!codec->spec || !apple)
 		return -ENODEV;
 
 	snd_hda_power_up_pm(codec);
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 
 	codec_dbg(codec, "cs_8409_playback_pcm_prepare: NID=0x%x, stream=0x%x, format=0x%x\n",
 		  hinfo->nid, stream_tag, format);
 
 	cs_8409_pcm_playback_pre_prepare_hook(hinfo, codec, stream_tag, format, substream,
 			       HDA_GEN_PCM_ACT_PREPARE);
-	if (spec->pcm_playback_hook)
-		spec->pcm_playback_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
+	cs_8409_playback_pcm_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
 
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 	return 0;
 }
@@ -128,14 +103,13 @@ static int cs_8409_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 {
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked;
 	hda_nid_t nid;
 
 	if (!spec || !apple || !apple->model)
 		return -ENODEV;
 
 	snd_hda_power_up_pm(codec);
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 	nid = cs_8409_get_active_capture_nid(codec, hinfo);
 
 	codec_dbg(codec, "cs_8409_capture_pcm_prepare: NID=0x%x (active 0x%x), stream=0x%x, format=0x%x\n",
@@ -155,10 +129,9 @@ static int cs_8409_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 	else
 		codec_warn(codec, "cs_8409_capture_pcm_prepare: unexpected input nid 0x%x\n", nid);
 
-	if (spec->gen.pcm_capture_hook)
-		spec->gen.pcm_capture_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
+	cs_8409_capture_pcm_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
 
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 
 	return 0;
@@ -356,15 +329,14 @@ static void cs_8409_apple_resume_jack_work(struct work_struct *work)
 {
 	struct cs8409_apple_state *apple = container_of(work, struct cs8409_apple_state, resume_jack_work);
 	struct hda_codec *codec = apple->codec;
-	bool locked;
 
 	if (!codec)
 		return;
 
 	snd_hda_power_up_pm(codec);
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 	cs_8409_apple_reconcile_jack(codec);
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 }
 
@@ -382,7 +354,6 @@ int cs8409_apple_resume(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked;
 
 	if (!spec || !apple)
 		return 0;
@@ -396,7 +367,7 @@ int cs8409_apple_resume(struct hda_codec *codec)
 		codec->patch_ops.init(codec);
 #endif
 
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 	snd_hda_codec_write(codec, codec->core.afg, 0, AC_VERB_SET_POWER_STATE, AC_PWRST_D0);
 	snd_hda_regmap_sync(codec);
 	WRITE_ONCE(apple->cs42l83_codec.suspended, 0);
@@ -438,7 +409,7 @@ int cs8409_apple_resume(struct hda_codec *codec)
 			cs_8409_apple_unmute_hp(codec);
 		}
 	}
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 
 	return 0;
 }
@@ -447,13 +418,12 @@ int cs8409_apple_suspend(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked;
 
 	codec_dbg(codec, "cs8409_apple_suspend\n");
 	if (!spec || !apple)
 		return 0;
 	cancel_work_sync(&apple->resume_jack_work);
-	locked = cs_8409_apple_lock(apple);
+	guard(mutex)(&apple->mutex);
 	snd_hda_codec_write(codec, codec->core.afg, 0,
 			    AC_VERB_SET_GPIO_UNSOLICITED_RSP_MASK, 0);
 	if (apple->jack_present)
@@ -461,7 +431,6 @@ int cs8409_apple_suspend(struct hda_codec *codec)
 	WRITE_ONCE(apple->cs42l83_codec.suspended, 1);
 	cancel_delayed_work_sync(&spec->i2c_clk_work);
 	cs8409_disable_i2c_clock(codec);
-	cs_8409_apple_unlock(apple, locked);
 	return 0;
 }
 
@@ -536,27 +505,25 @@ void cs_8409_cs42l83_jack_report_sync(struct hda_codec *codec)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	if (apple && READ_ONCE(apple->mutex_owner) == current) {
-		apple->jack_report_pending = true;
+	if (!apple)
 		return;
-	}
-	snd_hda_jack_report_sync(codec);
+	lockdep_assert_held(&apple->mutex);
+	apple->jack_report_pending = true;
 }
 
 void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked;
 
 	if (!apple)
 		return;
 
 	snd_hda_power_up_pm(codec);
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 	codec_dbg(codec, "cs8409_apple_unsol_event UNSOL 0x%08x tag 0x%02x\n",
 		  res, (res & AC_UNSOL_RES_TAG) >> AC_UNSOL_RES_TAG_SHIFT);
 	cs_8409_cs42l83_unsolicited_response(codec, res);
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 }
 
@@ -767,22 +734,20 @@ static void cs_8409_pcm_hook_locked(struct hda_pcm_stream *hinfo,
 						 struct snd_pcm_substream *, int))
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	bool locked = false;
-	bool pm_up = false;
 
 	if (!apple)
 		return;
 
-	if (action == HDA_GEN_PCM_ACT_OPEN || action == HDA_GEN_PCM_ACT_CLEANUP ||
-	    (action == HDA_GEN_PCM_ACT_PREPARE && READ_ONCE(apple->mutex_owner) != current)) {
+	if (action == HDA_GEN_PCM_ACT_OPEN || action == HDA_GEN_PCM_ACT_PREPARE ||
+	    action == HDA_GEN_PCM_ACT_CLEANUP) {
 		snd_hda_power_up_pm(codec);
-		pm_up = true;
-		locked = cs_8409_apple_lock(apple);
+		mutex_lock(&apple->mutex);
+		hook(hinfo, codec, substream, action);
+		cs_8409_apple_unlock_and_report(codec);
+		snd_hda_power_down_pm(codec);
+		return;
 	}
 	hook(hinfo, codec, substream, action);
-	cs_8409_apple_unlock_and_report(codec, locked);
-	if (pm_up)
-		snd_hda_power_down_pm(codec);
 }
 
 static void cs_8409_playback_pcm_hook_cleanup_locked(struct hda_pcm_stream *hinfo,
@@ -860,7 +825,6 @@ static struct cs8409_spec *cs8409_apple_alloc_spec(struct hda_codec *codec)
 
 	codec->power_save_node = 0;
 	mutex_init(&apple->mutex);
-	apple->mutex_owner = NULL;
 	mutex_init(&spec->i2c_mux);
 	INIT_DELAYED_WORK(&spec->i2c_clk_work, cs8409_disable_i2c_clock_worker);
 	INIT_WORK(&apple->resume_jack_work, cs_8409_apple_resume_jack_work);
@@ -1110,7 +1074,6 @@ static int cs_8409_apple_ctl_put(struct snd_kcontrol *kcontrol,
 	bool ch_changed[2] = { false, false };
 	unsigned int ch;
 	int err, changed = 0;
-	bool locked;
 
 	if (!apple)
 		return -ENODEV;
@@ -1123,31 +1086,31 @@ static int cs_8409_apple_ctl_put(struct snd_kcontrol *kcontrol,
 		return -EINVAL;
 
 	snd_hda_power_up_pm(codec);
-	locked = cs_8409_apple_lock(apple);
-	for (ch = 0; ch < cfg->count; ch++) {
-		long raw = ucontrol->value.integer.value[ch];
-		unsigned int val = cfg->is_switch ? !raw :
-				   (unsigned int)clamp_t(long, raw, 0, cfg->max);
+	scoped_guard(mutex, &apple->mutex) {
+		for (ch = 0; ch < cfg->count; ch++) {
+			long raw = ucontrol->value.integer.value[ch];
+			unsigned int val = cfg->is_switch ? !raw :
+					   (unsigned int)clamp_t(long, raw, 0, cfg->max);
 
-		old_vals[ch] = field[ch];
-		if (old_vals[ch] != val) {
-			if (cfg->is_active(apple)) {
-				err = cfg->apply(codec, ch, val, cfg->is_switch);
-				if (err < 0) {
-					if (ch == 1 && ch_changed[0] &&
-					    cfg->apply(codec, 0, old_vals[0],
-						       cfg->is_switch) == 0)
-						WRITE_ONCE(field[0], old_vals[0]);
-					changed = err;
-					break;
+			old_vals[ch] = field[ch];
+			if (old_vals[ch] != val) {
+				if (cfg->is_active(apple)) {
+					err = cfg->apply(codec, ch, val, cfg->is_switch);
+					if (err < 0) {
+						if (ch == 1 && ch_changed[0] &&
+						    cfg->apply(codec, 0, old_vals[0],
+							       cfg->is_switch) == 0)
+							WRITE_ONCE(field[0], old_vals[0]);
+						changed = err;
+						break;
+					}
 				}
+				WRITE_ONCE(field[ch], val);
+				ch_changed[ch] = true;
+				changed = 1;
 			}
-			WRITE_ONCE(field[ch], val);
-			ch_changed[ch] = true;
-			changed = 1;
 		}
 	}
-	cs_8409_apple_unlock(apple, locked);
 	snd_hda_power_down_pm(codec);
 	return changed;
 }
@@ -1236,7 +1199,6 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	struct cs8409_spec *spec;
 	struct cs8409_apple_state *apple;
 	unsigned int i;
-	bool locked;
 	int err;
 
 	model = cs8409_apple_lookup_model(codec->core.subsystem_id);
@@ -1320,13 +1282,13 @@ int cs8409_apple_probe(struct hda_codec *codec)
 
 	snd_hda_codec_set_name(codec, "CS8409/CS42L83");
 
-	locked = cs_8409_apple_lock(apple);
+	mutex_lock(&apple->mutex);
 	err = cs_8409_boot_setup(codec);
 	if (err >= 0) {
 		cs_8409_apple_save_gpio_state(codec);
 		apple->headset_phase = 2;
 	}
-	cs_8409_apple_unlock_and_report(codec, locked);
+	cs_8409_apple_unlock_and_report(codec);
 	if (err < 0)
 		goto error;
 
