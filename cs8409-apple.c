@@ -417,14 +417,12 @@ int cs8409_apple_resume(struct hda_codec *codec)
 		apple->playing = 0;
 		apple->capturing = 0;
 		apple->capturing_headset = 0;
-		apple->block_unsol = 0;
 
 		if (cs_8409_boot_setup(codec) == 0)
 			cs_8409_apple_save_gpio_state(codec);
 		else
 			codec_err(codec, "cs8409_apple_resume: boot setup failed\n");
 
-		apple->block_unsol = 0;
 		apple->headset_phase = 2;
 
 		cs_8409_cs42l83_mark_jack(codec);
@@ -1299,7 +1297,6 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	cs8409_fix_caps(codec, CS8409_CS42L83_HP_MIC_PIN_NID);
 	cs8409_fix_caps(codec, model->linein_nid);
 
-	INIT_LIST_HEAD(&apple->unsol_list);
 	apple->headset_play_format_setup_needed = 1;
 	apple->headset_capture_format_setup_needed = 1;
 

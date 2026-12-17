@@ -113,12 +113,6 @@ struct cs8409_apple_model {
 	u16 reg82_linein_dmic_scl;
 };
 
-struct unsol_item {
-	struct list_head list;
-	unsigned int idx;
-	unsigned int res;
-};
-
 struct hda_cvt_setup_apple {
 	hda_nid_t nid;
 	u8 stream_tag;
@@ -139,12 +133,6 @@ struct cs8409_apple_state {
 	struct work_struct resume_jack_work;
 	struct notifier_block pm_nb;
 	bool pm_nb_registered;
-
-	/* Deferred unsolicited-event queue used around verb blocks */
-	int block_unsol;
-	struct list_head unsol_list;
-	struct unsol_item unsol_items_prealloc[10];
-	int unsol_items_prealloc_used[10];
 
 	struct hda_cvt_setup_apple nid_0x02;
 	struct hda_cvt_setup_apple nid_0x03;

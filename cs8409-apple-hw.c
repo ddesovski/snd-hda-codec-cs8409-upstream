@@ -1045,8 +1045,6 @@ static void cs42l83_headset_amp_format_setup(struct hda_codec *codec, int set_st
 
 static void cs_8409_external_device_unsolicited_response(struct hda_codec *codec, int skipcheck, int perform);
 
-static void cs_8409_perform_external_device_unsolicited_responses(struct hda_codec *codec);
-
 static void cs_8409_plugin_complete_detect(struct hda_codec *codec, int unplug);
 
 static void cs_8409_intmike_linein_disable(struct hda_codec *codec);
@@ -1152,8 +1150,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 	cs_8409_dmic_amp_default(codec, model->linein_amp_nid, false);
 
 	if (headset_on_boot) {
-		apple->block_unsol = 1;
-
 		cs42l83_headset_amp_format_setup(codec, 0, 0);
 
 		cs42l83_headset_play_setup_on(codec);
@@ -1282,8 +1278,6 @@ static int cs_8409_boot_setup_real(struct hda_codec *codec)
 
 		if (!apple->playing)
 			cs_8409_apple_mute_hp(codec);
-
-		apple->block_unsol = 0;
 	} else {
 		cs_8409_setup_TDM_amps12(codec, 1, 1);
 
@@ -1369,15 +1363,9 @@ static void cs_8409_play_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 
-	apple->block_unsol = 1;
-
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
 	cs_8409_amps_enable_streaming(codec);
-
-	cs_8409_perform_external_device_unsolicited_responses(codec);
-
-	apple->block_unsol = 0;
 }
 
 static void cs_8409_amps_disable_streaming(struct hda_codec *codec)
@@ -1405,8 +1393,6 @@ static void cs_8409_playstop_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 
-	apple->block_unsol = 1;
-
 	cs_8409_amps_disable_streaming(codec);
 
 	if (!apple->capturing) {
@@ -1418,10 +1404,6 @@ static void cs_8409_playstop_real(struct hda_codec *codec)
 
 		cs_8409_inputs_set_power(codec, AC_PWRST_D3);
 	}
-
-	cs_8409_perform_external_device_unsolicited_responses(codec);
-
-	apple->block_unsol = 0;
 }
 
 static void cs_8409_capture_real(struct hda_codec *codec)
@@ -1432,8 +1414,6 @@ static void cs_8409_capture_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 	model = apple->model;
-
-	apple->block_unsol = 1;
 
 	hda_set_node_power_state(codec, codec->core.afg, AC_PWRST_D0);
 
@@ -1446,10 +1426,6 @@ static void cs_8409_capture_real(struct hda_codec *codec)
 
 	cs_8409_volume_unmute(codec, model->intmike_adc_nid);
 	cs_8409_volume_unmute(codec, model->linein_amp_nid);
-
-	cs_8409_perform_external_device_unsolicited_responses(codec);
-
-	apple->block_unsol = 0;
 }
 
 static void cs_8409_dmic_stream_reset(struct hda_codec *codec, hda_nid_t adc_nid,
@@ -1467,8 +1443,6 @@ static void cs_8409_capturestop_real(struct hda_codec *codec)
 	if (!apple || !apple->model)
 		return;
 	model = apple->model;
-
-	apple->block_unsol = 1;
 
 	cs_8409_dmic_stream_conn_off(codec, model->intmike_adc_nid, true, 0x0000, 0x0000);
 	cs_8409_dmic_stream_conn_off(codec, model->linein_amp_nid, false, 0x0000, 0x0000);
@@ -1493,10 +1467,6 @@ static void cs_8409_capturestop_real(struct hda_codec *codec)
 				    model->reg82_linein_dmic_scl);
 
 	cs_8409_inputs_set_power(codec, AC_PWRST_D3);
-
-	cs_8409_perform_external_device_unsolicited_responses(codec);
-
-	apple->block_unsol = 0;
 }
 
 static int cs_8409_read_status_and_clear_interrupt(struct hda_codec *codec);
@@ -2675,69 +2645,12 @@ int cs_8409_boot_setup(struct hda_codec *codec)
 	return cs_8409_real_config(codec);
 }
 
-static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *codec, unsigned int res);
-
-static void cs_8409_perform_external_device_unsolicited_responses(struct hda_codec *codec)
-{
-	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-	struct unsol_item *unsol_entry;
-
-	while (apple && !list_empty(&apple->unsol_list)) {
-		unsigned int res;
-
-		unsol_entry = list_first_entry(&apple->unsol_list, struct unsol_item, list);
-		list_del_init(&unsol_entry->list);
-		res = unsol_entry->res;
-		if (unsol_entry->idx < ARRAY_SIZE(apple->unsol_items_prealloc_used))
-			apple->unsol_items_prealloc_used[unsol_entry->idx] = 0;
-		memset(unsol_entry, 0, sizeof(*unsol_entry));
-		cs_8409_cs42l83_unsolicited_response_finalize(codec, res);
-	}
-}
-
 void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int res)
-{
-	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
-
-	if (!apple)
-		return;
-
-	if (apple->block_unsol) {
-		int itm;
-		int new_itm = -1;
-
-		for (itm = 0; itm < ARRAY_SIZE(apple->unsol_items_prealloc_used); itm++) {
-			if (apple->unsol_items_prealloc_used[itm] == 0) {
-				new_itm = itm;
-				break;
-			}
-		}
-		if (new_itm < 0) {
-			codec_dbg(codec, "cs_8409_cs42l83_unsolicited_response - IGNORING UNSOL RESPONSE\n");
-			return;
-		}
-		apple->unsol_items_prealloc_used[new_itm] = 1;
-		memset(&apple->unsol_items_prealloc[new_itm], 0, sizeof(struct unsol_item));
-		apple->unsol_items_prealloc[new_itm].res = res;
-		apple->unsol_items_prealloc[new_itm].idx = new_itm;
-		list_add_tail(&apple->unsol_items_prealloc[new_itm].list, &apple->unsol_list);
-		return;
-	}
-
-	apple->block_unsol = 1;
-	cs_8409_cs42l83_unsolicited_response_finalize(codec, res);
-	if (!list_empty(&apple->unsol_list))
-		cs_8409_perform_external_device_unsolicited_responses(codec);
-	apple->block_unsol = 0;
-}
-
-static void cs_8409_cs42l83_unsolicited_response_finalize(struct hda_codec *codec, unsigned int res)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
 	if (!apple || apple->headset_phase == 0)
 		return;
-
 	cs_8409_external_device_unsolicited_response(codec, 0, 1);
 }
 
@@ -2765,7 +2678,6 @@ void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct 
 
 		if (apple->play_init_count == 1) {
 			if (apple->jack_present) {
-				apple->block_unsol = 1;
 				if (apple->have_mike) {
 					if (apple->headset_play_format_setup_needed) {
 						cs_8409_headplay_real(codec, true);
@@ -2813,15 +2725,11 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
 		apple->play_init_count = 0;
 	} else if (action == HDA_GEN_PCM_ACT_PREPARE) {
-		apple->block_unsol = 0;
-		if (!list_empty(&apple->unsol_list))
-			cs_8409_perform_external_device_unsolicited_responses(codec);
 		apple->playing = 1;
 	} else if (action == HDA_GEN_PCM_ACT_CLEANUP) {
 		apple->playing = 0;
 		apple->play_init_count = 0;
 		if (apple->jack_present) {
-			apple->block_unsol = 1;
 			if (!(apple->capturing && apple->capturing_headset)) {
 				cs_8409_headplaystop_real(codec);
 				apple->headset_play_format_setup_needed = 1;
@@ -2831,9 +2739,6 @@ void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *c
 		} else {
 			cs_8409_playstop_real(codec);
 		}
-		apple->block_unsol = 0;
-		if (!list_empty(&apple->unsol_list))
-			cs_8409_perform_external_device_unsolicited_responses(codec);
 	}
 }
 
@@ -2857,7 +2762,6 @@ void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct h
 
 		if (apple->capture_init_count == 1) {
 			if (apple->jack_present && apple->have_mike) {
-				apple->block_unsol = 1;
 				apple->capturing_headset = 1;
 				if (apple->headset_play_format_setup_needed) {
 					cs_8409_headplay_real(codec, apple->playing != 0);
@@ -2890,15 +2794,11 @@ void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *co
 	if (action == HDA_GEN_PCM_ACT_OPEN) {
 		apple->capture_init_count = 0;
 	} else if (action == HDA_GEN_PCM_ACT_PREPARE) {
-		apple->block_unsol = 0;
-		if (!list_empty(&apple->unsol_list))
-			cs_8409_perform_external_device_unsolicited_responses(codec);
 		apple->capturing = 1;
 	} else if (action == HDA_GEN_PCM_ACT_CLEANUP) {
 		apple->capturing = 0;
 		apple->capture_init_count = 0;
 		if (apple->capturing_headset) {
-			apple->block_unsol = 1;
 			if (apple->headset_capture_format_setup_needed == 0) {
 				cs_8409_headcapturestop_real(codec);
 				apple->headset_capture_format_setup_needed = 1;
@@ -2911,9 +2811,6 @@ void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *co
 		} else {
 			cs_8409_capturestop_real(codec);
 		}
-		apple->block_unsol = 0;
-		if (!list_empty(&apple->unsol_list))
-			cs_8409_perform_external_device_unsolicited_responses(codec);
 	}
 }
 
