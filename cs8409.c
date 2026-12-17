@@ -20,7 +20,7 @@
  *                        CS8409 Specific Functions
  ******************************************************************************/
 
-static int cs8409_parse_auto_config(struct hda_codec *codec)
+int cs8409_parse_auto_config(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
 	int err;

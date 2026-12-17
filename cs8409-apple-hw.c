@@ -46,7 +46,7 @@ static void cs_8409_really_update_stream_format(struct hda_codec *codec, hda_nid
 		return;
 	}
 
-	ch = (update_stream_id == 2) ? new_channel_id : papl->channel_id;
+	ch = (update_stream_id == 2) ? new_channel_id : 0;
 
 	snd_hda_codec_setup_stream(codec, nid, papl->stream_tag, ch, papl->format_id);
 	if (update_stream_id && papl->stream_tag)
@@ -67,10 +67,10 @@ static void cs_8409_store_stream_format(struct hda_codec *codec, hda_nid_t nid, 
 
 	if (papl != NULL) {
 		papl->stream_tag = stream_tag;
-		papl->channel_id = 0;
 		papl->format_id = format;
 
-		codec_dbg(codec, "cs_8409_store_stream_format cached    tag 0x%08x chnl 0x%08x fmt 0x%08x\n", papl->stream_tag, papl->channel_id, papl->format_id);
+		codec_dbg(codec, "cs_8409_store_stream_format cached    tag 0x%08x fmt 0x%08x\n",
+			  papl->stream_tag, papl->format_id);
 	} else
 		codec_err(codec, "cs_8409_store_stream_format bad nid 0x%02x FAIL!!\n", nid);
 }
@@ -2108,7 +2108,6 @@ static void cs_8409_plugin_handle_detect(struct hda_codec *codec)
 
 	WRITE_ONCE(apple->have_mike, 0);
 	apple->have_buttons = 0;
-	apple->headset_type = 0;
 
 	WRITE_ONCE(apple->jack_present, 2);
 
@@ -2175,19 +2174,10 @@ static void cs_8409_headset_type_detect_event(struct hda_codec *codec)
 
 	codec_dbg(codec, "cs_8409_headset_type_detect_event headset type %d\n", headset_type);
 
-	if (headset_type == 0x00) {
-		apple->headset_type = 1;
+	if (headset_type == 0x00 || headset_type == 0x01) {
 		WRITE_ONCE(apple->have_mike, 1);
 		codec_dbg(codec, "cs_8409_headset_type_detect_event headset has mike!!\n");
-	} else if (headset_type == 0x01) {
-		apple->headset_type = 2;
-		WRITE_ONCE(apple->have_mike, 1);
-		codec_dbg(codec, "cs_8409_headset_type_detect_event headset has mike!!\n");
-	} else if (headset_type == 0x02) {
-		apple->headset_type = 3;
-		codec_dbg(codec, "cs_8409_headset_type_detect_event headset does not have mike!!\n");
-	} else if (headset_type == 0x03) {
-		apple->headset_type = 4;
+	} else {
 		codec_dbg(codec, "cs_8409_headset_type_detect_event headset does not have mike!!\n");
 	}
 
@@ -2440,8 +2430,6 @@ static void cs_8409_unplug_handle_disconnect(struct hda_codec *codec)
 	}
 
 	WRITE_ONCE(apple->jack_present, 0);
-
-	apple->headset_type = 0;
 
 	WRITE_ONCE(apple->have_mike, 0);
 

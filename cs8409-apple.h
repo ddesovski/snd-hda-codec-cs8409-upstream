@@ -21,9 +21,7 @@
 #include <linux/input-event-codes.h>
 
 /* CS8409 */
-#define CS8409_IDX_DEV_CFG     CS8409_PIN_AFG
 #define CS8409_VENDOR_NID      CS8409_PIN_VENDOR_WIDGET
-#define CS8409_BEEP_NID        CS8409_PIN_BEEP_GEN
 
 #define CS8409_CS42L83_HP_PIN_NID                       CS8409_PIN_ASP2_TRANSMITTER_A
 #define CS8409_CS42L83_HP_MIC_PIN_NID                   CS8409_PIN_ASP2_RECEIVER_A
@@ -116,12 +114,8 @@ struct cs8409_apple_model {
 };
 
 struct hda_cvt_setup_apple {
-	hda_nid_t nid;
 	u8 stream_tag;
-	u8 channel_id;
 	u16 format_id;
-	unsigned char active;   /* cvt is currently used */
-	unsigned char dirty;    /* setups should be cleared */
 };
 
 struct cs8409_apple_state {
@@ -143,7 +137,6 @@ struct cs8409_apple_state {
 	struct hda_cvt_setup_apple nid_0x1a;
 
 	int jack_present;
-	int headset_type;
 	int have_mike;
 	int have_buttons;
 	int stream_channels;

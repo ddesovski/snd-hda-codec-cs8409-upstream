@@ -591,38 +591,6 @@ static const struct hda_codec_ops cs_8409_apple_patch_ops = {
 };
 #endif
 
-static int cs_8409_apple_parse_auto_config(struct hda_codec *codec)
-{
-	struct cs8409_spec *spec = codec->spec;
-	int err;
-	int i;
-
-	err = snd_hda_parse_pin_defcfg(codec, &spec->gen.autocfg, NULL, 0);
-	if (err < 0)
-		return err;
-
-	err = snd_hda_gen_parse_auto_config(codec, &spec->gen.autocfg);
-	if (err < 0)
-		return err;
-
-	/* Keep the ADCs powered up when dynamically switchable */
-	if (spec->gen.dyn_adc_switch) {
-		unsigned int done = 0;
-		for (i = 0; i < spec->gen.input_mux.num_items; i++) {
-			int idx = spec->gen.dyn_adc_idx[i];
-			if (idx < 0 || idx >= ARRAY_SIZE(spec->gen.adc_nids) || idx >= 32)
-				continue;
-			if (done & (1U << idx))
-				continue;
-			snd_hda_gen_fix_pin_power(codec,
-						  spec->gen.adc_nids[idx]);
-			done |= 1U << idx;
-		}
-	}
-
-	return 0;
-}
-
 static const struct hda_pintbl imac_live_reset_pincfgs[] = {
 	{ 0x24, 0x90100110 }, /* internal speaker, channel 0 */
 	{ 0x25, 0x90100111 }, /* internal speaker, channel 1 */
@@ -722,7 +690,7 @@ void cs8409_apple_sync_fw_state(struct hda_codec *codec)
 
 static void cs_8409_automute(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs_8409_automute called\n");
+	/* Intentionally empty: CS42L83 jack handling does HP/speaker switching. */
 }
 
 static void cs_8409_pcm_hook_locked(struct hda_pcm_stream *hinfo,
@@ -1262,7 +1230,7 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	apple->headset_play_format_setup_needed = 1;
 	apple->headset_capture_format_setup_needed = 1;
 
-	err = cs_8409_apple_parse_auto_config(codec);
+	err = cs8409_parse_auto_config(codec);
 	if (err < 0)
 		goto error;
 

@@ -409,6 +409,7 @@ void cs8409_enable_i2c_clock(struct hda_codec *codec);
 void cs8409_disable_i2c_clock(struct hda_codec *codec);
 void cs8409_disable_i2c_clock_worker(struct work_struct *work);
 void cs8409_fix_caps(struct hda_codec *codec, unsigned int nid);
+int cs8409_parse_auto_config(struct hda_codec *codec);
 int cs8409_vendor_coef_get_locked(struct hda_codec *codec, unsigned int idx);
 void cs8409_vendor_coef_set_locked(struct hda_codec *codec, unsigned int idx,
 				   unsigned int coef);
