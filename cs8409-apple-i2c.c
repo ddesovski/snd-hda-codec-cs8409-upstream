@@ -3,7 +3,7 @@
 
 #include "cs8409-apple.h"
 
-unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid,
+unsigned int cs8409_apple_set_node_power(struct hda_codec *codec, hda_nid_t nid,
 				      unsigned int power_state)
 {
 	unsigned int wcaps = get_wcaps(codec, nid);
@@ -12,7 +12,7 @@ unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid,
 	state = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_POWER_STATE, 0);
 	if (state & AC_PWRST_ERROR) {
 		codec_info(codec,
-			   "hda_set_node_power_state ERROR!! nid 0x%02x 0x%04x\n",
+			   "cs8409_apple_set_node_power ERROR!! nid 0x%02x 0x%04x\n",
 			   nid, state);
 		return state;
 	}
@@ -33,14 +33,14 @@ unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid,
 			state = snd_hda_sync_power_state(codec, nid, power_state);
 		} else {
 			codec_info(codec,
-				   "hda_set_node_power_state no power cap!!\n");
+				   "cs8409_apple_set_node_power no power cap!!\n");
 		}
 	}
 
 	return state;
 }
 
-void snd_hda_double_reset(struct hda_codec *codec)
+void cs8409_apple_afg_reset(struct hda_codec *codec)
 {
 	snd_hda_codec_write(codec, codec->core.afg, 0, 0xfff, 0);
 	msleep(1);
@@ -128,7 +128,7 @@ void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec)
 	cs42l83_i2c_update_bits(codec, CS42L42_DAC_CTL2, 0x04, 0x00);
 }
 
-void cs42l83_headset_mike_detect_off(struct hda_codec *codec)
+void cs42l83_headset_mic_detect_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 
@@ -242,7 +242,7 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
 	return ((ret_sense & 0xff) << 16) | ((ret_state2 & 0xff) << 8) | (ret_state1 & 0xff);
 }
 
-int cs42l83_mike_connected(struct hda_codec *codec)
+int cs42l83_mic_connected(struct hda_codec *codec)
 {
 	int ret_connect = 0;
 
@@ -473,7 +473,7 @@ void cs42l83_input_set_output_sample_rate(struct hda_codec *codec)
 	cs42l83_i2c_update_bits(codec, CS42L42_FS_RATE_EN, 0x02, 0x02);
 }
 
-void cs42l83_mike_setup_audio_input(struct hda_codec *codec)
+void cs42l83_mic_setup_audio_input(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_ASP_TX_CH_AP_RES);
 	cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH_AP_RES, 0x000a);
@@ -481,7 +481,7 @@ void cs42l83_mike_setup_audio_input(struct hda_codec *codec)
 	cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH2_BIT_LSB, 0x0020);
 }
 
-void cs42l83_mike_set_enable(struct hda_codec *codec, bool enable)
+void cs42l83_mic_set_enable(struct hda_codec *codec, bool enable)
 {
 	if (enable) {
 		cs42l83_i2c_write(codec, CS42L42_ASP_TX_CH_EN, 0x0003);
@@ -504,7 +504,7 @@ void cs42l83_hsbias_sense_on(struct hda_codec *codec)
 	cs42l83_i2c_update_bits(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x80, 0x80);
 }
 
-void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute)
+void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec, int unmute)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 

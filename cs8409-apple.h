@@ -104,16 +104,16 @@ struct cs8409_apple_model {
 	u8 spk_id_gpio_masks[2];
 	bool tip_sense_invert;
 	bool has_hw_spk_vol;
-	hda_nid_t intmike_nid;
-	hda_nid_t intmike_adc_nid;
+	hda_nid_t intmic_nid;
+	hda_nid_t intmic_adc_nid;
 	hda_nid_t linein_nid;
 	hda_nid_t linein_amp_nid;
-	u16 reg9_intmike_dmic_mo;
-	u16 reg82_intmike_dmic_scl;
+	u16 reg9_intmic_dmic_mo;
+	u16 reg82_intmic_dmic_scl;
 	u16 reg82_linein_dmic_scl;
 };
 
-struct hda_cvt_setup_apple {
+struct cs8409_apple_cvt {
 	u8 stream_tag;
 	u16 format_id;
 };
@@ -129,15 +129,15 @@ struct cs8409_apple_state {
 	struct notifier_block pm_nb;
 	bool pm_nb_registered;
 
-	struct hda_cvt_setup_apple nid_0x02;
-	struct hda_cvt_setup_apple nid_0x03;
-	struct hda_cvt_setup_apple nid_0x0a;
-	struct hda_cvt_setup_apple nid_0x22;
-	struct hda_cvt_setup_apple nid_0x23;
-	struct hda_cvt_setup_apple nid_0x1a;
+	struct cs8409_apple_cvt nid_0x02;
+	struct cs8409_apple_cvt nid_0x03;
+	struct cs8409_apple_cvt nid_0x0a;
+	struct cs8409_apple_cvt nid_0x22;
+	struct cs8409_apple_cvt nid_0x23;
+	struct cs8409_apple_cvt nid_0x1a;
 
 	int jack_present;
-	int have_mike;
+	int have_mic;
 	int have_buttons;
 	int stream_channels;
 	int playing;
@@ -175,16 +175,18 @@ static inline struct cs8409_apple_state *cs8409_apple_state(struct hda_codec *co
 }
 
 /* Internal cross-file prototypes: cs8409-apple.c */
-hda_nid_t cs_8409_get_active_capture_nid(struct hda_codec *codec,
+hda_nid_t cs8409_apple_get_active_capture_nid(struct hda_codec *codec,
 						struct hda_pcm_stream *hinfo);
-void cs_8409_cs42l83_mark_jack(struct hda_codec *codec);
-void cs_8409_cs42l83_jack_report_sync(struct hda_codec *codec);
-void cs_8409_apple_mute_hp(struct hda_codec *codec);
-void cs_8409_apple_unmute_hp(struct hda_codec *codec);
+void cs8409_apple_mark_jack(struct hda_codec *codec);
+void cs8409_apple_jack_report_sync(struct hda_codec *codec);
+void cs8409_apple_mute_hp(struct hda_codec *codec);
+void cs8409_apple_unmute_hp(struct hda_codec *codec);
 
 /* Internal cross-file prototypes: cs8409-apple-i2c.c */
-unsigned int hda_set_node_power_state(struct hda_codec *codec, hda_nid_t nid, unsigned int power_state);
-void snd_hda_double_reset(struct hda_codec *codec);
+unsigned int cs8409_apple_set_node_power(struct hda_codec *codec,
+					 hda_nid_t nid,
+					 unsigned int power_state);
+void cs8409_apple_afg_reset(struct hda_codec *codec);
 
 static inline int cs42l83_i2c_read(struct hda_codec *codec, unsigned int reg)
 {
@@ -240,7 +242,7 @@ void cs42l83_headset_detect_on(struct hda_codec *codec);
 void cs42l83_headset_detect_off(struct hda_codec *codec);
 int cs42l83_headset_type(struct hda_codec *codec);
 void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec);
-void cs42l83_headset_mike_detect_off(struct hda_codec *codec);
+void cs42l83_headset_mic_detect_off(struct hda_codec *codec);
 void cs42l83_power_hs_bias_off(struct hda_codec *codec);
 void cs42l83_enable_hsbias_auto_clamp_on(struct hda_codec *codec);
 void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec);
@@ -248,7 +250,7 @@ void cs42l83_setup_button_detect(struct hda_codec *codec);
 void cs42l83_power_hs_bias_button_on(struct hda_codec *codec);
 void cs42l83_enable_hsbias_auto_clamp_off(struct hda_codec *codec);
 int cs42l83_handle_button_detect(struct hda_codec *codec);
-int cs42l83_mike_connected(struct hda_codec *codec);
+int cs42l83_mic_connected(struct hda_codec *codec);
 void cs42l83_configure_int_mclk(struct hda_codec *codec);
 void cs42l83_power_onoff(struct hda_codec *codec, bool onflag);
 void cs42l83_configure_serial_port(struct hda_codec *codec);
@@ -263,26 +265,38 @@ void cs42l83_headset_enable_off(struct hda_codec *codec);
 void cs42l83_power_off_codec_output(struct hda_codec *codec);
 void cs42l83_power_off_codec_input(struct hda_codec *codec);
 void cs42l83_input_set_output_sample_rate(struct hda_codec *codec);
-void cs42l83_mike_setup_audio_input(struct hda_codec *codec);
-void cs42l83_mike_set_enable(struct hda_codec *codec, bool enable);
+void cs42l83_mic_setup_audio_input(struct hda_codec *codec);
+void cs42l83_mic_set_enable(struct hda_codec *codec, bool enable);
 void cs42l83_configure_headset_button_interrupts(struct hda_codec *codec);
 void cs42l83_hsbias_sense_on(struct hda_codec *codec);
-void cs42l83_headset_mike_adc_unmutevol(struct hda_codec *codec, int unmute);
+void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec, int unmute);
 
 /* Internal cross-file prototypes: cs8409-apple-hw.c */
-bool cs_8409_apple_jack_changed(struct hda_codec *codec);
-void cs_8409_apple_reconcile_jack(struct hda_codec *codec);
+bool cs8409_apple_jack_changed(struct hda_codec *codec);
+void cs8409_apple_reconcile_jack(struct hda_codec *codec);
 void cs42l83_set_power_state_on(struct hda_codec *codec, int instate);
-void cs_8409_set_headset_input_src(struct hda_codec *codec, bool headset);
-int cs_8409_boot_setup(struct hda_codec *codec);
-void cs_8409_cs42l83_unsolicited_response(struct hda_codec *codec, unsigned int res);
-void cs_8409_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
-			       unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
-			       int action);
-void cs_8409_playback_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action);
-void cs_8409_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec,
-			       unsigned int stream_tag, unsigned int format, struct snd_pcm_substream *substream,
-			       int action);
-void cs_8409_capture_pcm_hook(struct hda_pcm_stream *hinfo, struct hda_codec *codec, struct snd_pcm_substream *substream, int action);
+void cs8409_apple_set_headset_input_src(struct hda_codec *codec, bool headset);
+int cs8409_apple_boot_setup(struct hda_codec *codec);
+void cs8409_apple_unsol_response(struct hda_codec *codec, unsigned int res);
+void cs8409_apple_pcm_playback_pre_prepare_hook(struct hda_pcm_stream *hinfo,
+						struct hda_codec *codec,
+						unsigned int stream_tag,
+						unsigned int format,
+						struct snd_pcm_substream *substream,
+						int action);
+void cs8409_apple_playback_pcm_hook(struct hda_pcm_stream *hinfo,
+				    struct hda_codec *codec,
+				    struct snd_pcm_substream *substream,
+				    int action);
+void cs8409_apple_pcm_capture_pre_prepare_hook(struct hda_pcm_stream *hinfo,
+					       struct hda_codec *codec,
+					       unsigned int stream_tag,
+					       unsigned int format,
+					       struct snd_pcm_substream *substream,
+					       int action);
+void cs8409_apple_capture_pcm_hook(struct hda_pcm_stream *hinfo,
+				   struct hda_codec *codec,
+				   struct snd_pcm_substream *substream,
+				   int action);
 
 #endif /* __CS8409_APPLE_H */
