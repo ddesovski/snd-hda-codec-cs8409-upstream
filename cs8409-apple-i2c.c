@@ -4,7 +4,7 @@
 #include "cs8409-apple.h"
 
 unsigned int cs8409_apple_set_node_power(struct hda_codec *codec, hda_nid_t nid,
-				      unsigned int power_state)
+					 unsigned int power_state)
 {
 	unsigned int wcaps = get_wcaps(codec, nid);
 	unsigned int state;
@@ -55,7 +55,6 @@ void cs42l83_complete_jack_detect(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x00b5);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0001);
 }
@@ -63,13 +62,10 @@ void cs42l83_complete_jack_detect(struct hda_codec *codec)
 void cs42l83_power_hs_bias_on(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0008);
-
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0007);
 	msleep(20);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0000);
 }
@@ -98,12 +94,9 @@ void cs42l83_headset_detect_on(struct hda_codec *codec)
 {
 	/* Allow HSBIAS to finish settling before starting auto headset detect */
 	usleep_range(20000, 25000);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL1, 0x0072);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x00c2);
 }
@@ -112,7 +105,6 @@ void cs42l83_headset_detect_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL1, 0x0072);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082);
 }
@@ -130,24 +122,18 @@ void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec)
 void cs42l83_headset_mic_detect_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
-
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0007);
 }
 
 void cs42l83_power_hs_bias_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x008a);
-
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003);
-
 	msleep(0x28);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082);
-
 	msleep(0x14);
 }
 
@@ -161,28 +147,21 @@ void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL);
 	cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0003);
-
 	cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046);
 }
 
 void cs42l83_setup_button_detect(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
-
 	cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 	cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00e7);
-
 	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL2, 0x003f);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003);
-
 	cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001b);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x009b);
 }
@@ -190,12 +169,9 @@ void cs42l83_setup_button_detect(struct hda_codec *codec)
 void cs42l83_power_hs_bias_button_on(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x008a);
-
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x009f);
-
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082);
 }
@@ -204,7 +180,6 @@ void cs42l83_enable_hsbias_auto_clamp_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_HSBIAS_SC_AUTOCTL);
 	cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0006);
-
 	cs42l83_i2c_write(codec, CS42L42_HSBIAS_SC_AUTOCTL, 0x0046);
 }
 
@@ -216,25 +191,19 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
 	int ret_state2 = 0;
 
 	ret_mask = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
-
 	if (ret_mask < 0 || (~ret_mask & 0x18) != 0x18) {
 		codec_warn(codec, "invalid button detect mask 0x%08x\n", ret_mask);
 		return 0;
 	}
 
 	cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
-
 	cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 	cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff);
-
 	ret_sense = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1);
-
 	ret_state1 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
 	ret_state2 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f);
-
 	if (ret_sense < 0 || ret_state1 < 0 || ret_state2 < 0)
 		return 0;
 
@@ -247,14 +216,10 @@ int cs42l83_mic_connected(struct hda_codec *codec)
 
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001e);
-
 	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x00b5);
-
 	ret_connect = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
-
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f);
-
 	if (ret_connect < 0)
 		return 0;
 
@@ -280,12 +245,9 @@ void cs42l83_configure_int_mclk(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_SRC_CTL);
 	cs42l83_i2c_write(codec, CS42L42_SRC_CTL, 0x0010);
-
 	cs42l83_i2c_bulk_write(codec, cs42l83_mclk_pll_seq, ARRAY_SIZE(cs42l83_mclk_pll_seq));
-
 	cs42l83_i2c_read(codec, CS42L42_MCLK_SRC_SEL);
 	cs42l83_i2c_write(codec, CS42L42_MCLK_SRC_SEL, 0x0000);
-
 	cs42l83_i2c_write(codec, CS42L42_ASP_FRM_CFG, 0x0000);
 }
 
@@ -294,7 +256,6 @@ void cs42l83_power_onoff(struct hda_codec *codec, bool onflag)
 	if (onflag) {
 		cs42l83_i2c_read(codec, CS42L42_ASP_CLK_CFG);
 		cs42l83_i2c_write(codec, CS42L42_ASP_CLK_CFG, 0x0020);
-
 		cs42l83_i2c_write(codec, CS42L42_PLL_CTL1, 0x0001);
 		cs42l83_i2c_write(codec, CS42L42_OSC_SWITCH, 0x0001);
 	} else {
@@ -307,16 +268,12 @@ void cs42l83_configure_serial_port(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_SP_TX_ISOC_CTL);
 	cs42l83_i2c_write(codec, CS42L42_SP_TX_ISOC_CTL, 0x0005);
-
 	cs42l83_i2c_read(codec, CS42L42_SP_RX_ISOC_CTL);
 	cs42l83_i2c_write(codec, CS42L42_SP_RX_ISOC_CTL, 0x0005);
-
 	cs42l83_i2c_read(codec, CS42L42_SP_RX_FS);
 	cs42l83_i2c_write(codec, CS42L42_SP_RX_FS, 0x008a);
-
 	cs42l83_i2c_read(codec, CS42L42_SP_TX_FS);
 	cs42l83_i2c_write(codec, CS42L42_SP_TX_FS, 0x00ca);
-
 	cs42l83_i2c_read(codec, CS42L42_ASP_FRM_CFG);
 	cs42l83_i2c_write(codec, CS42L42_ASP_FRM_CFG, 0x0002);
 }
@@ -325,13 +282,10 @@ void cs42l83_output_set_input_sample_rate(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_SRC_SDIN_FS);
 	cs42l83_i2c_write(codec, CS42L42_SRC_SDIN_FS, 0x004a);
-
 	cs42l83_i2c_read(codec, CS42L42_SP_RX_FS);
 	cs42l83_i2c_write(codec, CS42L42_SP_RX_FS, 0x008a);
-
 	cs42l83_i2c_read(codec, CS42L42_IN_ASRC_CLK);
 	cs42l83_i2c_write(codec, CS42L42_IN_ASRC_CLK, 0x0000);
-
 	cs42l83_i2c_update_bits(codec, CS42L42_FS_RATE_EN, 0x01, 0x01);
 }
 
@@ -341,24 +295,20 @@ void cs42l83_setup_audio_output(struct hda_codec *codec)
 	unsigned int vol_l, vol_r;
 
 	cs42l83_i2c_write(codec, CS42L42_DAC_CTL2, 0x0002);
-
 	cs42l83_i2c_read(codec, CS42L42_HP_CTL);
 	cs42l83_i2c_write(codec, CS42L42_HP_CTL, 0x000d);
-
 	if (!apple)
 		return;
 	vol_l = (apple->hp_mute[0] || apple->hp_vol[0] == 0) ?
 		0x3f : (63 - min_t(unsigned int, apple->hp_vol[0], 63));
 	vol_r = (apple->hp_mute[1] || apple->hp_vol[1] == 0) ?
 		0x3f : (63 - min_t(unsigned int, apple->hp_vol[1], 63));
-
 	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_BIT_LSB, 0x0000);
 	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_BIT_LSB, 0x0020);
 	cs42l83_i2c_write(codec, CS42L42_MIXER_CHA_VOL, vol_l);
 	cs42l83_i2c_write(codec, CS42L42_MIXER_CHB_VOL, vol_r);
 	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_AP_RES, 0x0002);
 	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_AP_RES, 0x0002);
-
 	cs42l83_i2c_read(codec, CS42L42_SLOW_START_ENABLE);
 	cs42l83_i2c_write(codec, CS42L42_SLOW_START_ENABLE, 0x0000);
 }
@@ -398,7 +348,6 @@ void cs42l83_headset_enable_on(struct hda_codec *codec)
 	if (cs42l83_write_test_seq(codec, cs42l83_hp_enable_seq,
 				   ARRAY_SIZE(cs42l83_hp_enable_seq)) < 0)
 		return;
-
 	cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x00);
 }
 
@@ -407,7 +356,6 @@ void cs42l83_headset_detect2_off(struct hda_codec *codec)
 	cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
 	cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 	cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff);
-
 	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003);
 }
@@ -424,7 +372,6 @@ void cs42l83_headset_switch_control(struct hda_codec *codec)
 {
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0042);
-
 	cs42l83_i2c_write(codec, CS42L42_HS_SWITCH_CTL, 0x00a6);
 }
 
@@ -438,7 +385,6 @@ static const struct cs8409_i2c_param cs42l83_hp_disable_seq[] = {
 void cs42l83_headset_enable_off(struct hda_codec *codec)
 {
 	cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x0c);
-
 	cs42l83_write_test_seq(codec, cs42l83_hp_disable_seq,
 			       ARRAY_SIZE(cs42l83_hp_disable_seq));
 }
@@ -468,7 +414,6 @@ void cs42l83_input_set_output_sample_rate(struct hda_codec *codec)
 	cs42l83_i2c_write(codec, CS42L42_SP_TX_FS, 0x00ca);
 	cs42l83_i2c_read(codec, CS42L42_OUT_ASRC_CLK);
 	cs42l83_i2c_write(codec, CS42L42_OUT_ASRC_CLK, 0x0000);
-
 	cs42l83_i2c_update_bits(codec, CS42L42_FS_RATE_EN, 0x02, 0x02);
 }
 
@@ -509,12 +454,10 @@ void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec, int unmute)
 
 	if (!apple)
 		return;
-
 	if (unmute) {
 		unsigned int mic_vol = min_t(unsigned int, apple->mic_vol, 109);
 		unsigned int val = (apple->mic_mute || mic_vol == 0) ?
 				   0x9f : ((unsigned int)(s8)((int)mic_vol - 97) & 0xff);
-
 		cs42l83_i2c_update_bits(codec, CS42L42_ADC_CTL, 0x01,
 					apple->mic_boost ? 0x01 : 0x00);
 		cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, val);

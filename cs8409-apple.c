@@ -9,14 +9,8 @@ static const struct sub_codec cs8409_apple_cs42l83_template = {
 	.addr = CS42L83_I2C_ADDR,
 	.reset_gpio = CS8409_CS42L83_RESET,
 	.irq_mask = CS8409_CS42L83_INT,
-	.init_seq = NULL,
-	.init_seq_num = 0,
-	.hp_jack_in = 0,
-	.mic_jack_in = 0,
-	.linein_jack_in = 0,
 	.paged = 1,
 	.suspended = 1,
-	.no_type_dect = 0,
 };
 
 static void cs8409_apple_unlock_and_report(struct hda_codec *codec)
@@ -34,12 +28,10 @@ static void cs8409_apple_unlock_and_report(struct hda_codec *codec)
 	apple->jack_report_pending = false;
 	apple->button_release_pending = false;
 	mutex_unlock(&apple->mutex);
-
 	if (report_jack)
 		snd_hda_jack_report_sync(codec);
 	if (!release_button)
 		return;
-
 	scoped_guard(mutex, &apple->mutex) {
 		if (apple->button_seq == btn_seq) {
 			snd_hda_jack_set_button_state(codec,
@@ -56,33 +48,29 @@ static void cs8409_apple_unlock_and_report(struct hda_codec *codec)
  * setup; S32_LE/S24_LE (32-bit HDA containers) is mapped to 4ch 44.1kHz TDM.
  */
 static int cs8409_apple_playback_pcm_prepare(struct hda_pcm_stream *hinfo,
-				struct hda_codec *codec,
-				unsigned int stream_tag,
-				unsigned int format,
-				struct snd_pcm_substream *substream)
+					     struct hda_codec *codec,
+					     unsigned int stream_tag,
+					     unsigned int format,
+					     struct snd_pcm_substream *substream)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
 	if (!codec->spec || !apple)
 		return -ENODEV;
-
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
-
 	codec_dbg(codec, "playback prepare: nid 0x%x stream 0x%x format 0x%x\n",
 		  hinfo->nid, stream_tag, format);
-
 	cs8409_apple_pcm_playback_pre_prepare_hook(hinfo, codec, stream_tag, format, substream,
-			       HDA_GEN_PCM_ACT_PREPARE);
+						   HDA_GEN_PCM_ACT_PREPARE);
 	cs8409_apple_playback_pcm_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
-
 	cs8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 	return 0;
 }
 
 hda_nid_t cs8409_apple_get_active_capture_nid(struct hda_codec *codec,
-						struct hda_pcm_stream *hinfo)
+					      struct hda_pcm_stream *hinfo)
 {
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
@@ -96,10 +84,10 @@ hda_nid_t cs8409_apple_get_active_capture_nid(struct hda_codec *codec,
 }
 
 static int cs8409_apple_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
-			       struct hda_codec *codec,
-			       unsigned int stream_tag,
-			       unsigned int format,
-			       struct snd_pcm_substream *substream)
+					    struct hda_codec *codec,
+					    unsigned int stream_tag,
+					    unsigned int format,
+					    struct snd_pcm_substream *substream)
 {
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
@@ -107,15 +95,12 @@ static int cs8409_apple_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 
 	if (!spec || !apple || !apple->model)
 		return -ENODEV;
-
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
 	nid = cs8409_apple_get_active_capture_nid(codec, hinfo);
-
 	codec_dbg(codec,
 		  "capture prepare: nid 0x%x (active 0x%x) stream 0x%x format 0x%x\n",
 		  hinfo->nid, nid, stream_tag, format);
-
 	if (spec->gen.dyn_adc_switch) {
 		spec->gen.cur_adc = nid;
 		spec->gen.cur_adc_stream_tag = stream_tag;
@@ -123,15 +108,12 @@ static int cs8409_apple_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 	}
 
 	cs8409_apple_pcm_capture_pre_prepare_hook(hinfo, codec, stream_tag, format, substream,
-			      HDA_GEN_PCM_ACT_PREPARE);
-
+						  HDA_GEN_PCM_ACT_PREPARE);
 	if (nid == apple->model->intmic_adc_nid || nid == CS8409_PIN_ASP2_IN_A)
 		snd_hda_codec_setup_stream(codec, nid, stream_tag, 0, format);
 	else
 		codec_warn(codec, "unexpected capture input nid 0x%x\n", nid);
-
 	cs8409_apple_capture_pcm_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
-
 	cs8409_apple_unlock_and_report(codec);
 	snd_hda_power_down_pm(codec);
 
@@ -155,7 +137,6 @@ static int cs8409_apple_boot_init(struct hda_codec *codec)
 
 	if (!apple || !apple->model)
 		return -ENODEV;
-
 	list_for_each_entry(info, &codec->pcm_list_head, list) {
 		int stream;
 
@@ -229,7 +210,7 @@ static bool cs8409_apple_lost_state(struct hda_codec *codec)
 }
 
 static int cs8409_apple_apply_hp_vol(struct hda_codec *codec, unsigned int ch,
-				      unsigned int val, bool is_switch);
+				     unsigned int val, bool is_switch);
 
 static const struct cs8409_apple_model cs8409_apple_imac_model = {
 	.amp_type = CS8409_APPLE_AMP_TAS5764,
@@ -326,12 +307,12 @@ void cs8409_apple_unmute_hp(struct hda_codec *codec)
 
 static void cs8409_apple_resume_jack_work(struct work_struct *work)
 {
-	struct cs8409_apple_state *apple = container_of(work, struct cs8409_apple_state, resume_jack_work);
+	struct cs8409_apple_state *apple =
+		container_of(work, struct cs8409_apple_state, resume_jack_work);
 	struct hda_codec *codec = apple->codec;
 
 	if (!codec)
 		return;
-
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
 	cs8409_apple_reconcile_jack(codec);
@@ -340,7 +321,7 @@ static void cs8409_apple_resume_jack_work(struct work_struct *work)
 }
 
 static int cs8409_apple_pm_notify(struct notifier_block *nb,
-				   unsigned long action, void *data)
+				  unsigned long action, void *data)
 {
 	struct cs8409_apple_state *apple = container_of(nb, struct cs8409_apple_state, pm_nb);
 
@@ -356,7 +337,6 @@ int cs8409_apple_resume(struct hda_codec *codec)
 
 	if (!spec || !apple)
 		return 0;
-
 	codec_dbg(codec, "resume\n");
 
 #ifdef CS8409_NEW_HDA_OPS
@@ -371,7 +351,6 @@ int cs8409_apple_resume(struct hda_codec *codec)
 	snd_hda_regmap_sync(codec);
 	WRITE_ONCE(apple->cs42l83_codec.suspended, 0);
 	cs8409_i2c_reset_cache(codec);
-
 	if (cs8409_apple_lost_state(codec)) {
 		apple->button_release_pending = false;
 		snd_hda_jack_set_button_state(codec, CS8409_CS42L83_HP_PIN_NID, 0);
@@ -387,14 +366,11 @@ int cs8409_apple_resume(struct hda_codec *codec)
 		apple->playing = 0;
 		apple->capturing = 0;
 		apple->capturing_headset = 0;
-
 		if (cs8409_apple_boot_setup(codec) == 0)
 			cs8409_apple_save_gpio_state(codec);
 		else
 			codec_err(codec, "resume boot setup failed\n");
-
 		apple->headset_phase = 2;
-
 		cs8409_apple_mark_jack(codec);
 		apple->jack_report_pending = true;
 	} else {
@@ -452,12 +428,10 @@ int cs8409_apple_build_controls(struct hda_codec *codec)
 	err = cs8409_apple_boot_init(codec);
 	if (err < 0)
 		return err;
-
 	err = snd_hda_jack_add_kctl(codec, CS8409_CS42L83_HP_PIN_NID, "Headphone", false,
 				    SND_JACK_HEADPHONE, cs8409_apple_headset_keymap);
 	if (err < 0)
 		return err;
-
 	err = snd_hda_gen_build_controls(codec);
 	if (err < 0)
 		return err;
@@ -474,7 +448,6 @@ int cs8409_apple_build_pcms(struct hda_codec *codec)
 	retval = snd_hda_gen_build_pcms(codec);
 	if (retval < 0)
 		return retval;
-
 	list_for_each_entry(pcm, &codec->pcm_list_head, list) {
 		if (pcm && pcm->stream[SNDRV_PCM_STREAM_PLAYBACK].channels_max == 4)
 			pcm->stream[SNDRV_PCM_STREAM_PLAYBACK].chmap = cs8409_apple_chmap;
@@ -490,7 +463,6 @@ void cs8409_apple_mark_jack(struct hda_codec *codec)
 	event = snd_hda_jack_tbl_get_mst(codec, CS8409_CS42L83_HP_PIN_NID, 0);
 	if (event)
 		event->jack_dirty = 1;
-
 	event = snd_hda_jack_tbl_get_mst(codec, CS8409_CS42L83_HP_MIC_PIN_NID, 0);
 	if (event)
 		event->jack_dirty = 1;
@@ -512,7 +484,6 @@ void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res)
 
 	if (!apple)
 		return;
-
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
 	codec_dbg(codec, "unsol event 0x%08x tag 0x%02x\n",
@@ -523,8 +494,7 @@ void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res)
 }
 
 static int cs8409_apple_exec_verb(struct hdac_device *dev, unsigned int cmd, unsigned int flags,
-				    unsigned int *res);
-
+				  unsigned int *res);
 void cs8409_apple_free(struct hda_codec *codec)
 {
 	struct cs8409_spec *spec = codec->spec;
@@ -545,7 +515,6 @@ void cs8409_apple_free(struct hda_codec *codec)
 
 		if (codec->bus)
 			flush_work(&codec->bus->core.unsol_work);
-
 		if (apple)
 			cancel_work_sync(&apple->resume_jack_work);
 
@@ -617,7 +586,6 @@ static struct {
 	unsigned int cfg;
 } cs8409_apple_fw_pins[64];
 static int cs8409_apple_fw_npins;
-
 static const struct {
 	const char *product;
 	unsigned int subsystem_id;
@@ -689,18 +657,18 @@ static void cs8409_apple_automute(struct hda_codec *codec)
 }
 
 static void cs8409_apple_pcm_hook_locked(struct hda_pcm_stream *hinfo,
-				    struct hda_codec *codec,
-				    struct snd_pcm_substream *substream,
-				    int action,
-				    void (*hook)(struct hda_pcm_stream *,
-						 struct hda_codec *,
-						 struct snd_pcm_substream *, int))
+					 struct hda_codec *codec,
+					 struct snd_pcm_substream *substream,
+					 int action,
+					 void (*hook)(struct hda_pcm_stream *,
+						      struct hda_codec *,
+						      struct snd_pcm_substream *,
+						      int))
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
 	if (!apple)
 		return;
-
 	if (action == HDA_GEN_PCM_ACT_OPEN || action == HDA_GEN_PCM_ACT_PREPARE ||
 	    action == HDA_GEN_PCM_ACT_CLEANUP) {
 		snd_hda_power_up_pm(codec);
@@ -713,22 +681,28 @@ static void cs8409_apple_pcm_hook_locked(struct hda_pcm_stream *hinfo,
 	hook(hinfo, codec, substream, action);
 }
 
-static void cs8409_apple_playback_pcm_hook_cleanup_locked(struct hda_pcm_stream *hinfo,
-				struct hda_codec *codec, struct snd_pcm_substream *substream, int action)
+static void
+cs8409_apple_playback_pcm_hook_cleanup_locked(struct hda_pcm_stream *hinfo,
+					      struct hda_codec *codec,
+					      struct snd_pcm_substream *substream,
+					      int action)
 {
 	cs8409_apple_pcm_hook_locked(hinfo, codec, substream, action,
-				cs8409_apple_playback_pcm_hook);
+				     cs8409_apple_playback_pcm_hook);
 }
 
-static void cs8409_apple_capture_pcm_hook_cleanup_locked(struct hda_pcm_stream *hinfo,
-				struct hda_codec *codec, struct snd_pcm_substream *substream, int action)
+static void
+cs8409_apple_capture_pcm_hook_cleanup_locked(struct hda_pcm_stream *hinfo,
+					     struct hda_codec *codec,
+					     struct snd_pcm_substream *substream,
+					     int action)
 {
 	cs8409_apple_pcm_hook_locked(hinfo, codec, substream, action,
-				cs8409_apple_capture_pcm_hook);
+				     cs8409_apple_capture_pcm_hook);
 }
 
 static int cs8409_apple_exec_verb(struct hdac_device *dev, unsigned int cmd, unsigned int flags,
-				    unsigned int *res)
+				  unsigned int *res)
 {
 	struct hda_codec *codec = container_of(dev, struct hda_codec, core);
 	struct cs8409_spec *spec = codec->spec;
@@ -738,7 +712,6 @@ static int cs8409_apple_exec_verb(struct hdac_device *dev, unsigned int cmd, uns
 
 	if (!spec || !apple || !apple->model)
 		return -ENODEV;
-
 	if (verb == AC_VERB_GET_PIN_SENSE) {
 		bool handled = false;
 		int present = 0;
@@ -785,7 +758,6 @@ static struct cs8409_spec *cs8409_apple_alloc_spec(struct hda_codec *codec)
 	spec->codec = codec;
 	spec->apple = apple;
 	apple->codec = codec;
-
 	codec->power_save_node = 0;
 	mutex_init(&apple->mutex);
 	mutex_init(&spec->i2c_mux);
@@ -801,9 +773,8 @@ static const DECLARE_TLV_DB_SCALE(cs8409_apple_spk_db_scale, -10350, 50, 1);
 static const DECLARE_TLV_DB_SCALE(cs8409_apple_hp_db_scale, -6300, 100, 1);
 static const DECLARE_TLV_DB_SCALE(cs8409_apple_mic_db_scale, -9700, 100, 1);
 static const DECLARE_TLV_DB_SCALE(cs8409_apple_mic_boost_db_scale, 0, 2000, 0);
-
 static int cs8409_apple_apply_spk_vol(struct hda_codec *codec, unsigned int ch,
-				       unsigned int val, bool is_switch)
+				      unsigned int val, bool is_switch)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	const struct cs8409_apple_model *model;
@@ -814,12 +785,10 @@ static int cs8409_apple_apply_spk_vol(struct hda_codec *codec, unsigned int ch,
 	    apple->model->amp_type != CS8409_APPLE_AMP_TAS5764 ||
 	    ch >= ARRAY_SIZE(apple->spk_vol))
 		return -EINVAL;
-
 	model = apple->model;
 	mute = is_switch ? val : apple->spk_mute[ch];
 	vol = min_t(unsigned int, is_switch ? apple->spk_vol[ch] : val, 0xcf);
 	reg_val = mute ? 0x00 : vol;
-
 	err = cs8409_i2c_write_unpaged(codec, model->amp_addrs[ch * 2],
 				       TAS5764_CH_VOL, reg_val);
 	if (err < 0)
@@ -829,14 +798,13 @@ static int cs8409_apple_apply_spk_vol(struct hda_codec *codec, unsigned int ch,
 }
 
 static int cs8409_apple_apply_hp_vol(struct hda_codec *codec, unsigned int ch,
-				      unsigned int val, bool is_switch)
+				     unsigned int val, bool is_switch)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	unsigned int reg, mute, vol, reg_val;
 
 	if (!apple || ch >= ARRAY_SIZE(apple->hp_vol))
 		return -EINVAL;
-
 	reg = (ch == 0) ? CS42L42_MIXER_CHA_VOL : CS42L42_MIXER_CHB_VOL;
 	mute = is_switch ? val : apple->hp_mute[ch];
 	vol = min_t(unsigned int, is_switch ? apple->hp_vol[ch] : val, 63);
@@ -846,14 +814,13 @@ static int cs8409_apple_apply_hp_vol(struct hda_codec *codec, unsigned int ch,
 }
 
 static int cs8409_apple_apply_mic_vol(struct hda_codec *codec, unsigned int ch,
-				       unsigned int val, bool is_switch)
+				      unsigned int val, bool is_switch)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	unsigned int mute, vol, reg_val;
 
 	if (!apple)
 		return -EINVAL;
-
 	mute = is_switch ? val : apple->mic_mute;
 	vol = min_t(unsigned int, is_switch ? apple->mic_vol : val, 109);
 	reg_val = (mute || vol == 0) ?
@@ -863,14 +830,13 @@ static int cs8409_apple_apply_mic_vol(struct hda_codec *codec, unsigned int ch,
 }
 
 static int cs8409_apple_apply_mic_boost(struct hda_codec *codec,
-					 unsigned int ch, unsigned int val,
-					 bool is_switch)
+					unsigned int ch, unsigned int val,
+					bool is_switch)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
 	if (!apple)
 		return -EINVAL;
-
 	return cs42l83_i2c_update_bits(codec, CS42L42_ADC_CTL, 0x01,
 				       val ? 0x01 : 0x00);
 }
@@ -955,7 +921,7 @@ static const struct cs8409_apple_ctl_cfg cs8409_apple_ctl_cfgs[] = {
 };
 
 static unsigned int *cs8409_apple_ctl_field(struct cs8409_apple_state *apple,
-					     unsigned long id)
+					    unsigned long id)
 {
 	switch (id) {
 	case CS8409_APPLE_CTL_SPK_VOL:
@@ -978,14 +944,13 @@ static unsigned int *cs8409_apple_ctl_field(struct cs8409_apple_state *apple,
 }
 
 static int cs8409_apple_ctl_vol_info(struct snd_kcontrol *kcontrol,
-				      struct snd_ctl_elem_info *uinfo)
+				     struct snd_ctl_elem_info *uinfo)
 {
 	unsigned long id = kcontrol->private_value;
 	const struct cs8409_apple_ctl_cfg *cfg;
 
 	if (id >= ARRAY_SIZE(cs8409_apple_ctl_cfgs))
 		return -EINVAL;
-
 	cfg = &cs8409_apple_ctl_cfgs[id];
 	if (cfg->is_switch)
 		return -EINVAL;
@@ -998,7 +963,7 @@ static int cs8409_apple_ctl_vol_info(struct snd_kcontrol *kcontrol,
 }
 
 static int cs8409_apple_ctl_get(struct snd_kcontrol *kcontrol,
-				 struct snd_ctl_elem_value *ucontrol)
+				struct snd_ctl_elem_value *ucontrol)
 {
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
@@ -1011,12 +976,10 @@ static int cs8409_apple_ctl_get(struct snd_kcontrol *kcontrol,
 		return -ENODEV;
 	if (id >= ARRAY_SIZE(cs8409_apple_ctl_cfgs))
 		return -EINVAL;
-
 	cfg = &cs8409_apple_ctl_cfgs[id];
 	field = cs8409_apple_ctl_field(apple, id);
 	if (!field)
 		return -EINVAL;
-
 	for (ch = 0; ch < cfg->count; ch++) {
 		unsigned int v = READ_ONCE(field[ch]);
 
@@ -1026,7 +989,7 @@ static int cs8409_apple_ctl_get(struct snd_kcontrol *kcontrol,
 }
 
 static int cs8409_apple_ctl_put(struct snd_kcontrol *kcontrol,
-				 struct snd_ctl_elem_value *ucontrol)
+				struct snd_ctl_elem_value *ucontrol)
 {
 	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
@@ -1042,19 +1005,16 @@ static int cs8409_apple_ctl_put(struct snd_kcontrol *kcontrol,
 		return -ENODEV;
 	if (id >= ARRAY_SIZE(cs8409_apple_ctl_cfgs))
 		return -EINVAL;
-
 	cfg = &cs8409_apple_ctl_cfgs[id];
 	field = cs8409_apple_ctl_field(apple, id);
 	if (!field)
 		return -EINVAL;
-
 	snd_hda_power_up_pm(codec);
 	scoped_guard(mutex, &apple->mutex) {
 		for (ch = 0; ch < cfg->count; ch++) {
 			long raw = ucontrol->value.integer.value[ch];
 			unsigned int val = cfg->is_switch ? !raw :
 					   (unsigned int)clamp_t(long, raw, 0, cfg->max);
-
 			old_vals[ch] = field[ch];
 			if (old_vals[ch] != val) {
 				if (cfg->is_active(apple)) {
@@ -1188,17 +1148,14 @@ int cs8409_apple_probe(struct hda_codec *codec)
 		return -ENOMEM;
 	apple = spec->apple;
 	apple->model = model;
-
 	apple->spk_vol[0] = 0x9f;
 	apple->spk_vol[1] = 0x9f;
 	apple->hp_vol[0] = 63;
 	apple->hp_vol[1] = 63;
 	apple->mic_vol = 109;
 	apple->mic_boost = 1;
-
 	spec->exec_verb = codec->core.exec_verb;
 	codec->core.exec_verb = cs8409_apple_exec_verb;
-
 	apple->cs42l83_codec = cs8409_apple_cs42l83_template;
 	spec->scodecs[CS8409_CODEC0] = &apple->cs42l83_codec;
 	spec->num_scodecs = 1;
@@ -1213,26 +1170,20 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	spec->gen.suppress_auto_mute = 1;
 	spec->gen.no_primary_hp = 1;
 	spec->gen.suppress_vmaster = 1;
-
 	spec->gpio_dir = spec->scodecs[CS8409_CODEC0]->reset_gpio;
 	spec->gpio_data = 0;
 	spec->gpio_mask = model->gpio_mask;
-
 	cs8409_fix_caps(codec, CS8409_CS42L83_HP_PIN_NID);
 	cs8409_fix_caps(codec, CS8409_CS42L83_HP_MIC_PIN_NID);
 	cs8409_fix_caps(codec, model->linein_nid);
-
 	apple->headset_play_format_setup_needed = 1;
 	apple->headset_capture_format_setup_needed = 1;
-
 	err = cs8409_parse_auto_config(codec);
 	if (err < 0)
 		goto error;
-
 	spec->gen.pcm_playback_hook = cs8409_apple_playback_pcm_hook_cleanup_locked;
 	spec->gen.pcm_capture_hook = cs8409_apple_capture_pcm_hook_cleanup_locked;
 	spec->gen.automute_hook = cs8409_apple_automute;
-
 	for (i = 0; i < ARRAY_SIZE(cs8409_apple_kctls); i++) {
 		if (cs8409_apple_kctls[i].spk_only && !model->has_hw_spk_vol)
 			continue;
@@ -1244,7 +1195,6 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	}
 
 	snd_hda_codec_set_name(codec, "CS8409/CS42L83");
-
 	mutex_lock(&apple->mutex);
 	err = cs8409_apple_boot_setup(codec);
 	if (err >= 0) {
@@ -1254,12 +1204,9 @@ int cs8409_apple_probe(struct hda_codec *codec)
 	cs8409_apple_unlock_and_report(codec);
 	if (err < 0)
 		goto error;
-
 	if (register_pm_notifier(&apple->pm_nb) == 0)
 		apple->pm_nb_registered = true;
-
 	return 0;
-
 error:
 	cs8409_apple_free(codec);
 	return err;

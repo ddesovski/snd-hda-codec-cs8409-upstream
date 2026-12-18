@@ -176,7 +176,7 @@ static inline struct cs8409_apple_state *cs8409_apple_state(struct hda_codec *co
 
 /* Internal cross-file prototypes: cs8409-apple.c */
 hda_nid_t cs8409_apple_get_active_capture_nid(struct hda_codec *codec,
-						struct hda_pcm_stream *hinfo);
+					      struct hda_pcm_stream *hinfo);
 void cs8409_apple_mark_jack(struct hda_codec *codec);
 void cs8409_apple_jack_report_sync(struct hda_codec *codec);
 void cs8409_apple_mute_hp(struct hda_codec *codec);
@@ -232,6 +232,7 @@ static inline int cs42l83_i2c_bulk_write(struct hda_codec *codec,
 	spec = codec->spec;
 	return cs8409_i2c_bulk_write(spec->scodecs[CS8409_CODEC0], seq, count);
 }
+
 void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec);
 void cs42l83_complete_jack_detect(struct hda_codec *codec);
 void cs42l83_power_hs_bias_on(struct hda_codec *codec);
