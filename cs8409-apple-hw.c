@@ -22,6 +22,444 @@
 #define CS8409_APPLE_IRQ_BUTTON_DETECT_MASK		(BIT(6) | BIT(5))
 #define CS8409_APPLE_IRQ_MIC_CONNECT			BIT(1)
 
+enum cs42l83_op_type {
+	CS42L83_W,
+	CS42L83_R,
+	CS42L83_RW,
+	CS42L83_UPD,
+	CS42L83_MSLEEP,
+	CS42L83_USLEEP,
+};
+
+struct cs42l83_op {
+	u8 type;
+	u16 reg;
+	u8 val;
+	u8 mask;
+};
+
+#define CS42L83_OP_W(r, v)	{ .type = CS42L83_W, .reg = (r), .val = (v) }
+#define CS42L83_OP_R(r)		{ .type = CS42L83_R, .reg = (r) }
+#define CS42L83_OP_RW(r, v)	{ .type = CS42L83_RW, .reg = (r), .val = (v) }
+#define CS42L83_OP_UPD(r, m, v)	{ .type = CS42L83_UPD, .reg = (r), .val = (v), .mask = (m) }
+#define CS42L83_OP_MSLEEP(ms)	{ .type = CS42L83_MSLEEP, .val = (ms) }
+#define CS42L83_OP_USLEEP(us)	{ .type = CS42L83_USLEEP, .reg = (us) }
+
+static int cs42l83_run_ops(struct hda_codec *codec,
+			   const struct cs42l83_op *ops, unsigned int n)
+{
+	int err = 0;
+	unsigned int i;
+
+	for (i = 0; i < n; i++) {
+		int r = 0;
+
+		switch (ops[i].type) {
+		case CS42L83_W:
+			r = cs42l83_i2c_write(codec, ops[i].reg, ops[i].val);
+			break;
+		case CS42L83_R:
+			r = cs42l83_i2c_read(codec, ops[i].reg);
+			break;
+		case CS42L83_RW:
+			r = cs42l83_i2c_read(codec, ops[i].reg);
+			if (r < 0 && !err)
+				err = r;
+			r = cs42l83_i2c_write(codec, ops[i].reg, ops[i].val);
+			break;
+		case CS42L83_UPD:
+			r = cs42l83_i2c_update_bits(codec, ops[i].reg,
+						    ops[i].mask, ops[i].val);
+			break;
+		case CS42L83_MSLEEP:
+			msleep(ops[i].val);
+			break;
+		case CS42L83_USLEEP:
+			usleep_range(ops[i].reg,
+				     ops[i].reg + ops[i].reg / 4);
+			break;
+		}
+		if (r < 0 && !err)
+			err = r;
+	}
+	return err;
+}
+
+static unsigned int cs8409_apple_set_node_power(struct hda_codec *codec,
+						hda_nid_t nid,
+						unsigned int power_state)
+{
+	unsigned int wcaps = get_wcaps(codec, nid);
+	unsigned int state;
+
+	state = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_POWER_STATE, 0);
+	if (state & AC_PWRST_ERROR) {
+		codec_warn(codec, "node 0x%02x power state error 0x%04x\n",
+			   nid, state);
+		return state;
+	}
+
+	if (((state >> 4) & 0x0f) != power_state ||
+	    (state & 0x0f) != power_state) {
+		if (nid == CS8409_PIN_AFG || (wcaps & AC_WCAP_POWER)) {
+			snd_hda_codec_write(codec, nid, 0,
+					    AC_VERB_SET_POWER_STATE,
+					    power_state);
+			state = snd_hda_sync_power_state(codec, nid,
+							 power_state);
+		} else {
+			codec_dbg(codec, "node 0x%02x has no power control\n",
+				  nid);
+		}
+	}
+
+	return state;
+}
+
+static void cs8409_apple_afg_reset(struct hda_codec *codec)
+{
+	snd_hda_codec_write(codec, codec->core.afg, 0, 0xfff, 0);
+	msleep(1);
+}
+
+static const struct cs42l83_op cs42l83_det_int1_plug_ops[] = {
+	CS42L83_OP_R(CS42L83_DET_INT1_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT1_MASK, 0xa0),
+};
+
+static const struct cs42l83_op cs42l83_det_int1_unplug_ops[] = {
+	CS42L83_OP_R(CS42L83_DET_INT1_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT1_MASK, 0xc0),
+};
+
+static void cs42l83_det_int1_setup(struct hda_codec *codec, bool plug)
+{
+	if (plug)
+		cs42l83_run_ops(codec, cs42l83_det_int1_plug_ops,
+				ARRAY_SIZE(cs42l83_det_int1_plug_ops));
+	else
+		cs42l83_run_ops(codec, cs42l83_det_int1_unplug_ops,
+				ARRAY_SIZE(cs42l83_det_int1_unplug_ops));
+}
+
+static const struct cs42l83_op cs42l83_plugin_handle_ops[] = {
+	CS42L83_OP_R(CS42L83_DET_INT2_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT2_MASK, 0xff),
+	CS42L83_OP_W(CS42L42_DET_INT2_MASK, 0xff),
+	CS42L83_OP_RW(CS42L42_DAC_CTL2, 0x06),
+	CS42L83_OP_MSLEEP(1),
+};
+
+static const struct cs42l83_op cs42l83_plug_detect_pre_ops[] = {
+	CS42L83_OP_RW(CS42L42_MIC_DET_CTL1, 0xb5),
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x01),
+	CS42L83_OP_R(CS42L42_MISC_DET_CTL),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x08),
+	CS42L83_OP_W(CS42L42_MISC_DET_CTL, 0x07),
+	CS42L83_OP_MSLEEP(20),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x00),
+	CS42L83_OP_RW(CS42L42_CODEC_INT_MASK, 0x01),
+};
+
+static const struct cs42l83_op cs42l83_plug_detect_post_ops[] = {
+	CS42L83_OP_UPD(CS42L42_DAC_CTL2, 0xf0, 0x80),
+	/* Allow HSBIAS to finish settling before starting auto headset detect */
+	CS42L83_OP_USLEEP(20000),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL1, 0x72),
+	CS42L83_OP_R(CS42L42_HSDET_CTL2),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0xc2),
+};
+
+static const struct cs42l83_op cs42l83_hs_auto_int_off_ops[] = {
+	CS42L83_OP_RW(CS42L42_CODEC_INT_MASK, 0x03),
+};
+
+static const struct cs42l83_op cs42l83_hs_detect_finish_ops[] = {
+	CS42L83_OP_RW(CS42L42_HSDET_CTL1, 0x72),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_RW(CS42L42_DAC_CTL2, 0x06),
+	CS42L83_OP_MSLEEP(1),
+	CS42L83_OP_UPD(CS42L42_DAC_CTL2, 0x04, 0x00),
+	CS42L83_OP_MSLEEP(1),
+};
+
+static const struct cs42l83_op cs42l83_hs_mic_btn_detect_ops[] = {
+	CS42L83_OP_RW(CS42L42_HSBIAS_SC_AUTOCTL, 0x03),
+	CS42L83_OP_RW(CS42L42_HSBIAS_SC_AUTOCTL, 0x03),
+	CS42L83_OP_W(CS42L42_HSBIAS_SC_AUTOCTL, 0x46),
+	CS42L83_OP_R(CS42L42_MISC_DET_CTL),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x8a),
+	CS42L83_OP_W(CS42L42_MISC_DET_CTL, 0x03),
+	CS42L83_OP_MSLEEP(40),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_MSLEEP(20),
+	CS42L83_OP_R(CS42L83_DET_INT2_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT2_MASK, 0xe7),
+	CS42L83_OP_RW(CS42L42_MIC_DET_CTL2, 0x3f),
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x03),
+	CS42L83_OP_R(CS42L42_DET_STATUS2),
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x1b),
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x9b),
+	CS42L83_OP_R(CS42L42_MISC_DET_CTL),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x8a),
+	CS42L83_OP_W(CS42L42_MISC_DET_CTL, 0x9f),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_RW(CS42L42_HSBIAS_SC_AUTOCTL, 0x06),
+	CS42L83_OP_W(CS42L42_HSBIAS_SC_AUTOCTL, 0x46),
+};
+
+static const struct cs42l83_op cs42l83_hs_nomic_ops[] = {
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x07),
+	CS42L83_OP_R(CS42L42_MISC_DET_CTL),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x8a),
+	CS42L83_OP_W(CS42L42_MISC_DET_CTL, 0x03),
+	CS42L83_OP_MSLEEP(40),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_MSLEEP(20),
+};
+
+static const struct cs42l83_op cs42l83_btn_irq_enable_ops[] = {
+	CS42L83_OP_R(CS42L83_DET_INT2_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT2_MASK, 0xdc),
+	CS42L83_OP_RW(CS42L42_HSBIAS_SC_AUTOCTL, 0x06),
+	CS42L83_OP_W(CS42L42_HSBIAS_SC_AUTOCTL, 0x46),
+	CS42L83_OP_UPD(CS42L42_HSBIAS_SC_AUTOCTL, 0x80, 0x80),
+};
+
+static const struct cs42l83_op cs42l83_play_setup_pre_ops[] = {
+	CS42L83_OP_RW(CS42L42_SRC_CTL, 0x10),
+	CS42L83_OP_W(CS42L42_MCLK_CTL, 0x02),
+	CS42L83_OP_W(CS42L42_PLL_DIV_CFG1, 0x02),
+	CS42L83_OP_W(CS42L42_PLL_DIV_FRAC0, 0xff),
+	CS42L83_OP_W(CS42L42_PLL_DIV_FRAC1, 0x9c),
+	CS42L83_OP_W(CS42L42_PLL_DIV_FRAC2, 0x70),
+	CS42L83_OP_W(CS42L42_PLL_DIV_INT, 0x2e),
+	CS42L83_OP_W(CS42L42_PLL_CTL4, 0x03),
+	CS42L83_OP_W(CS42L42_PLL_CAL_RATIO, 0x5d),
+	CS42L83_OP_W(CS42L42_PLL_CTL3, 0x10),
+	CS42L83_OP_W(CS42L42_PLL_CTL1, 0x01),
+	CS42L83_OP_W(CS42L42_FSYNC_P_LOWER, 0xff),
+	CS42L83_OP_W(CS42L42_FSYNC_P_UPPER, 0x00),
+	CS42L83_OP_RW(CS42L42_MCLK_SRC_SEL, 0x00),
+	CS42L83_OP_W(CS42L42_ASP_FRM_CFG, 0x00),
+	CS42L83_OP_RW(CS42L42_ASP_CLK_CFG, 0x20),
+	CS42L83_OP_W(CS42L42_PLL_CTL1, 0x01),
+	CS42L83_OP_W(CS42L42_OSC_SWITCH, 0x01),
+	CS42L83_OP_RW(CS42L42_SP_TX_ISOC_CTL, 0x05),
+	CS42L83_OP_RW(CS42L42_SP_RX_ISOC_CTL, 0x05),
+	CS42L83_OP_RW(CS42L42_SP_RX_FS, 0x8a),
+	CS42L83_OP_RW(CS42L42_SP_TX_FS, 0xca),
+	CS42L83_OP_RW(CS42L42_ASP_FRM_CFG, 0x02),
+	CS42L83_OP_RW(CS42L42_SRC_SDIN_FS, 0x4a),
+	CS42L83_OP_RW(CS42L42_SP_RX_FS, 0x8a),
+	CS42L83_OP_RW(CS42L42_IN_ASRC_CLK, 0x00),
+	CS42L83_OP_UPD(CS42L42_FS_RATE_EN, 0x01, 0x01),
+};
+
+static const struct cs42l83_op cs42l83_power_off_ops[] = {
+	CS42L83_OP_W(CS42L42_OSC_SWITCH, 0x00),
+	CS42L83_OP_W(CS42L42_PLL_CTL1, 0x00),
+};
+
+static const struct cs42l83_op cs42l83_power_off_output_ops[] = {
+	CS42L83_OP_UPD(CS42L42_PWR_CTL1, 0x08, 0x08),
+	CS42L83_OP_UPD(CS42L42_PWR_CTL1, 0x60, 0x60),
+};
+
+static const struct cs42l83_op cs42l83_power_off_input_ops[] = {
+	CS42L83_OP_UPD(CS42L42_PWR_CTL1, 0x04, 0x04),
+	CS42L83_OP_UPD(CS42L42_PWR_CTL1, 0x80, 0x80),
+};
+
+static const struct cs42l83_op cs42l83_mic_input_enable_ops[] = {
+	CS42L83_OP_RW(CS42L42_SRC_SDOUT_FS, 0x4a),
+	CS42L83_OP_RW(CS42L42_SP_TX_FS, 0xca),
+	CS42L83_OP_RW(CS42L42_OUT_ASRC_CLK, 0x00),
+	CS42L83_OP_UPD(CS42L42_FS_RATE_EN, 0x02, 0x02),
+	CS42L83_OP_RW(CS42L42_ASP_TX_CH_AP_RES, 0x0a),
+	CS42L83_OP_W(CS42L42_ASP_TX_CH1_BIT_LSB, 0x00),
+	CS42L83_OP_W(CS42L42_ASP_TX_CH2_BIT_LSB, 0x20),
+	CS42L83_OP_W(CS42L42_ASP_TX_CH_EN, 0x03),
+	CS42L83_OP_W(CS42L42_ASP_TX_SZ_EN, 0x01),
+};
+
+static const struct cs42l83_op cs42l83_mic_disable_ops[] = {
+	CS42L83_OP_W(CS42L42_ASP_TX_SZ_EN, 0x00),
+	CS42L83_OP_W(CS42L42_ASP_TX_CH_EN, 0x00),
+};
+
+static const struct cs42l83_op cs42l83_unplug_init_ops[] = {
+	CS42L83_OP_R(CS42L83_DET_INT1_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT1_MASK, 0xa0),
+	CS42L83_OP_RW(CS42L42_CODEC_INT_MASK, 0x03),
+	CS42L83_OP_R(CS42L83_DET_INT2_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT2_MASK, 0xff),
+	CS42L83_OP_RW(CS42L42_MISC_DET_CTL, 0x03),
+};
+
+static const struct cs42l83_op cs42l83_unplug_mic_ops[] = {
+	CS42L83_OP_R(CS42L42_MISC_DET_CTL),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x8a),
+	CS42L83_OP_W(CS42L42_MISC_DET_CTL, 0x03),
+	CS42L83_OP_MSLEEP(40),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_MSLEEP(20),
+	CS42L83_OP_RW(CS42L42_HSBIAS_SC_AUTOCTL, 0x06),
+	CS42L83_OP_W(CS42L42_HSBIAS_SC_AUTOCTL, 0x46),
+	CS42L83_OP_R(CS42L83_DET_INT2_STATUS),
+	CS42L83_OP_RW(CS42L42_DET_INT2_MASK, 0xff),
+	CS42L83_OP_W(CS42L42_DET_INT2_MASK, 0xff),
+};
+
+static const struct cs42l83_op cs42l83_unplug_finish_ops[] = {
+	CS42L83_OP_RW(CS42L42_HSDET_CTL1, 0x72),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x82),
+	CS42L83_OP_RW(CS42L42_HSDET_CTL2, 0x42),
+	CS42L83_OP_W(CS42L42_HS_SWITCH_CTL, 0xa6),
+};
+
+static int cs42l83_handle_button_detect(struct hda_codec *codec)
+{
+	int ret_mask;
+	int ret_sense;
+	int ret_state1 = 0;
+	int ret_state2 = 0;
+
+	ret_mask = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
+	if (ret_mask < 0 || (~ret_mask & 0x18) != 0x18) {
+		codec_warn(codec, "invalid button detect mask 0x%08x\n",
+			   ret_mask);
+		return 0;
+	}
+
+	cs42l83_i2c_read(codec, CS42L83_DET_INT2_STATUS);
+	cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
+	cs42l83_i2c_write(codec, CS42L42_DET_INT2_MASK, 0x00ff);
+	ret_sense = cs42l83_i2c_read(codec, CS42L42_DET_STATUS1);
+	ret_state1 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
+	ret_state2 = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
+	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
+	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f);
+	if (ret_sense < 0 || ret_state1 < 0 || ret_state2 < 0)
+		return 0;
+
+	return ((ret_sense & 0xff) << 16) | ((ret_state2 & 0xff) << 8) |
+	       (ret_state1 & 0xff);
+}
+
+static int cs42l83_mic_connected(struct hda_codec *codec)
+{
+	int ret_connect = 0;
+
+	cs42l83_i2c_read(codec, CS42L42_MISC_DET_CTL);
+	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001e);
+	cs42l83_i2c_read(codec, CS42L42_MIC_DET_CTL1);
+	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x00b5);
+	ret_connect = cs42l83_i2c_read(codec, CS42L42_DET_STATUS2);
+	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x001f);
+	if (ret_connect < 0)
+		return 0;
+
+	return ret_connect;
+}
+
+static void cs42l83_setup_audio_output(struct hda_codec *codec)
+{
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	unsigned int vol_l, vol_r;
+
+	cs42l83_i2c_write(codec, CS42L42_DAC_CTL2, 0x0002);
+	cs42l83_i2c_read(codec, CS42L42_HP_CTL);
+	cs42l83_i2c_write(codec, CS42L42_HP_CTL, 0x000d);
+	if (!apple)
+		return;
+	vol_l = (apple->hp_mute[0] || apple->hp_vol[0] == 0) ?
+		0x3f : (63 - min_t(unsigned int, apple->hp_vol[0], 63));
+	vol_r = (apple->hp_mute[1] || apple->hp_vol[1] == 0) ?
+		0x3f : (63 - min_t(unsigned int, apple->hp_vol[1], 63));
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_BIT_LSB, 0x0000);
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_BIT_LSB, 0x0020);
+	cs42l83_i2c_write(codec, CS42L42_MIXER_CHA_VOL, vol_l);
+	cs42l83_i2c_write(codec, CS42L42_MIXER_CHB_VOL, vol_r);
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH1_AP_RES, 0x0002);
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_CH2_AP_RES, 0x0002);
+	cs42l83_i2c_read(codec, CS42L42_SLOW_START_ENABLE);
+	cs42l83_i2c_write(codec, CS42L42_SLOW_START_ENABLE, 0x0000);
+}
+
+static int cs42l83_write_test_seq(struct hda_codec *codec,
+				  const struct cs8409_i2c_param *seq, int count)
+{
+	int ret = cs42l83_i2c_bulk_write(codec, seq, count);
+
+	if (ret < 0 && ret != -EPERM && ret != -ENODEV) {
+		int relock;
+
+		cs8409_i2c_reset_cache(codec);
+		relock = cs42l83_i2c_write(codec, CS42L83_TEST_KEY,
+					   CS42L83_TEST_KEY_LOCK);
+		if (relock < 0)
+			codec_warn(codec, "failed to relock test key (%d)\n",
+				   relock);
+	}
+	return ret;
+}
+
+static const struct cs8409_i2c_param cs42l83_hp_enable_seq[] = {
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_UNLOCK },
+	{ CS42L83_HS_CTL_UNDOC, 0x0030 },
+	{ CS42L83_CLASSH_CTL, 0x0000 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_LOCK },
+};
+
+void cs42l83_headset_enable_on(struct hda_codec *codec)
+{
+	if (cs42l83_write_test_seq(codec, cs42l83_hp_enable_seq,
+				   ARRAY_SIZE(cs42l83_hp_enable_seq)) < 0)
+		return;
+	cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x00);
+}
+
+static const struct cs8409_i2c_param cs42l83_hp_disable_seq[] = {
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_UNLOCK },
+	{ CS42L83_HS_CTL_UNDOC, 0x0010 },
+	{ CS42L83_CLASSH_CTL, 0x0020 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_LOCK },
+};
+
+void cs42l83_headset_enable_off(struct hda_codec *codec)
+{
+	cs42l83_i2c_update_bits(codec, CS42L42_HP_CTL, 0x0c, 0x0c);
+	cs42l83_write_test_seq(codec, cs42l83_hp_disable_seq,
+			       ARRAY_SIZE(cs42l83_hp_disable_seq));
+}
+
+void cs42l83_power_off_codec_output(struct hda_codec *codec)
+{
+	cs42l83_run_ops(codec, cs42l83_power_off_output_ops,
+			ARRAY_SIZE(cs42l83_power_off_output_ops));
+}
+
+static void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec,
+					      int unmute)
+{
+	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+
+	if (!apple)
+		return;
+	if (unmute) {
+		unsigned int mic_vol = min_t(unsigned int, apple->mic_vol, 109);
+		unsigned int val = (apple->mic_mute || mic_vol == 0) ?
+				   0x9f : ((unsigned int)(s8)((int)mic_vol - 97) & 0xff);
+
+		cs42l83_i2c_update_bits(codec, CS42L42_ADC_CTL, 0x01,
+					apple->mic_boost ? 0x01 : 0x00);
+		cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, val);
+	} else {
+		cs42l83_i2c_write(codec, CS42L42_ADC_VOLUME, 0x0080);
+	}
+}
+
 static struct cs8409_apple_cvt *
 cs8409_apple_get_cvt(struct hda_codec *codec, hda_nid_t nid)
 {
@@ -300,41 +738,28 @@ static int cs42l83_device_id(struct hda_codec *codec)
 	return ((retval_dev & 0xff) << 16) | (retval_rev & 0xff);
 }
 
-static const struct cs8409_i2c_param cs42l83_inithw_clamp_mask_seq[] = {
-	{ CS42L42_HS_CLAMP_DISABLE, 0x0001 },
-	{ CS42L42_TSRS_PLUG_INT_MASK, 0x000f },
-};
-
-static const struct cs8409_i2c_param cs42l83_inithw_irq_mask_seq[] = {
-	{ CS42L42_MIXER_ADC_VOL, 0x003f },
-	{ CS42L42_DAC_CTL1, 0x0000 },
-	{ CS42L42_HS_SWITCH_CTL, 0x00a6 },
-	{ CS42L42_ADC_OVFL_INT_MASK, 0x0000 },
-	{ CS42L42_MIXER_INT_MASK, 0x0000 },
-	{ CS42L42_SRC_INT_MASK, 0x0000 },
-	{ CS42L42_ASP_RX_INT_MASK, 0x0000 },
-	{ CS42L42_ASP_TX_INT_MASK, 0x0000 },
-};
-
-static const struct cs8409_i2c_param cs42l83_inithw_vpmon_pll_mask_seq[] = {
-	{ CS42L42_VPMON_INT_MASK, 0x0000 },
-	{ CS42L42_PLL_LOCK_INT_MASK, 0x0000 },
+static const struct cs42l83_op cs42l83_inithw_pre_ops[] = {
+	CS42L83_OP_RW(CS42L42_PWR_CTL3, 0x22),
+	CS42L83_OP_W(CS42L42_HS_CLAMP_DISABLE, 0x01),
+	CS42L83_OP_W(CS42L42_TSRS_PLUG_INT_MASK, 0x0f),
+	CS42L83_OP_RW(CS42L42_CODEC_INT_MASK, 0x03),
+	CS42L83_OP_W(CS42L42_MIXER_ADC_VOL, 0x3f),
+	CS42L83_OP_W(CS42L42_DAC_CTL1, 0x00),
+	CS42L83_OP_W(CS42L42_HS_SWITCH_CTL, 0xa6),
+	CS42L83_OP_W(CS42L42_ADC_OVFL_INT_MASK, 0x00),
+	CS42L83_OP_W(CS42L42_MIXER_INT_MASK, 0x00),
+	CS42L83_OP_W(CS42L42_SRC_INT_MASK, 0x00),
+	CS42L83_OP_W(CS42L42_ASP_RX_INT_MASK, 0x00),
+	CS42L83_OP_W(CS42L42_ASP_TX_INT_MASK, 0x00),
+	CS42L83_OP_RW(CS42L42_SRCPL_INT_MASK, 0x1a),
+	CS42L83_OP_W(CS42L42_VPMON_INT_MASK, 0x00),
+	CS42L83_OP_W(CS42L42_PLL_LOCK_INT_MASK, 0x00),
 };
 
 static void cs42l83_inithw(struct hda_codec *codec)
 {
-	cs42l83_i2c_read(codec, CS42L42_PWR_CTL3);
-	cs42l83_i2c_write(codec, CS42L42_PWR_CTL3, 0x0022);
-	cs42l83_i2c_bulk_write(codec, cs42l83_inithw_clamp_mask_seq,
-			       ARRAY_SIZE(cs42l83_inithw_clamp_mask_seq));
-	cs42l83_i2c_read(codec, CS42L42_CODEC_INT_MASK);
-	cs42l83_i2c_write(codec, CS42L42_CODEC_INT_MASK, 0x0003);
-	cs42l83_i2c_bulk_write(codec, cs42l83_inithw_irq_mask_seq,
-			       ARRAY_SIZE(cs42l83_inithw_irq_mask_seq));
-	cs42l83_i2c_read(codec, CS42L42_SRCPL_INT_MASK);
-	cs42l83_i2c_write(codec, CS42L42_SRCPL_INT_MASK, 0x001a);
-	cs42l83_i2c_bulk_write(codec, cs42l83_inithw_vpmon_pll_mask_seq,
-			       ARRAY_SIZE(cs42l83_inithw_vpmon_pll_mask_seq));
+	cs42l83_run_ops(codec, cs42l83_inithw_pre_ops,
+			ARRAY_SIZE(cs42l83_inithw_pre_ops));
 	cs42l83_clear_irq_status_regs(codec, true);
 	cs42l83_i2c_read(codec, CS42L42_PWR_CTL1);
 	cs42l83_i2c_write(codec, CS42L42_PWR_CTL1, 0x00fe);
@@ -1022,7 +1447,6 @@ static void cs8409_apple_intmic_linein_disable(struct hda_codec *codec);
 static void cs42l83_headset_play_setup_on(struct hda_codec *codec);
 static void cs42l83_headset_mic_format_setup_enable(struct hda_codec *codec,
 						    int nullformat, int full);
-static void cs8409_apple_headset_mic_buttons_enable(struct hda_codec *codec);
 static void cs8409_apple_check_status(struct hda_codec *codec, int msleeptim, int trycount);
 static int cs8409_apple_wait_for_interrupt(struct hda_codec *codec, int msleeptim, int trycount);
 static void cs8409_apple_headplay_real(struct hda_codec *codec, bool enable_output);
@@ -1086,8 +1510,9 @@ static int cs8409_apple_boot_setup_real(struct hda_codec *codec)
 	if (headset_on_boot) {
 		cs42l83_headset_amp_format_setup(codec, 0, 0);
 		cs42l83_headset_play_setup_on(codec);
-		cs42l83_buffers_onoff(codec, 0);
-		cs42l83_power_onoff(codec, 0);
+		cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x0000);
+		cs42l83_run_ops(codec, cs42l83_power_off_ops,
+				ARRAY_SIZE(cs42l83_power_off_ops));
 		cs8409_apple_headset_amp_format_setup_disable(codec, 1);
 		cs42l83_headset_amp_format_setup(codec, 0, 1);
 		cs42l83_headset_amp_format_setup(codec, 1, 0);
@@ -1133,9 +1558,9 @@ static int cs8409_apple_boot_setup_real(struct hda_codec *codec)
 			if (apple->have_mic) {
 				cs8409_apple_intmic_linein_disable(codec);
 				cs42l83_headset_mic_format_setup_enable(codec, 0, 1);
-				cs42l83_input_set_output_sample_rate(codec);
-				cs42l83_mic_setup_audio_input(codec);
-				cs42l83_mic_set_enable(codec, true);
+				cs42l83_run_ops(codec,
+						cs42l83_mic_input_enable_ops,
+						ARRAY_SIZE(cs42l83_mic_input_enable_ops));
 				snd_hda_codec_write(codec, CS8409_CS42L83_HP_MIC_PIN_NID, 0,
 						    AC_VERB_SET_PIN_WIDGET_CONTROL,
 						    0x00000020);
@@ -1143,7 +1568,9 @@ static int cs8409_apple_boot_setup_real(struct hda_codec *codec)
 						    AC_VERB_SET_PIN_WIDGET_CONTROL,
 						    0x00000020);
 				cs8409_apple_set_headset_input_src(codec, true);
-				cs8409_apple_headset_mic_buttons_enable(codec);
+				cs42l83_run_ops(codec,
+						cs42l83_btn_irq_enable_ops,
+						ARRAY_SIZE(cs42l83_btn_irq_enable_ops));
 				retval = cs8409_apple_wait_for_interrupt(codec, 1, 20);
 				if (retval)
 					cs8409_apple_external_device_unsolicited_response(codec,
@@ -1786,7 +2213,9 @@ static void cs8409_apple_plugin_event_continued(struct hda_codec *codec)
 
 				cs8409_apple_intmic_linein_disable(codec);
 				cs8409_apple_set_headset_input_src(codec, true);
-				cs8409_apple_headset_mic_buttons_enable(codec);
+				cs42l83_run_ops(codec,
+						cs42l83_btn_irq_enable_ops,
+						ARRAY_SIZE(cs42l83_btn_irq_enable_ops));
 				if (apple->capturing && !apple->capturing_headset &&
 				    spec->gen.cur_adc_stream_tag) {
 					cs8409_apple_store_stream_format(
@@ -1841,9 +2270,8 @@ static void cs8409_apple_plugin_handle_detect(struct hda_codec *codec)
 	apple->have_buttons = 0;
 	WRITE_ONCE(apple->jack_present, 2);
 	cs8409_apple_set_node_power(codec, codec->core.afg, AC_PWRST_D0);
-	cs42l83_disable_button_interrupts(codec);
-	cs42l83_headset_set_hpout_clamp_disable(codec);
-	msleep(1);
+	cs42l83_run_ops(codec, cs42l83_plugin_handle_ops,
+			ARRAY_SIZE(cs42l83_plugin_handle_ops));
 }
 
 static void cs8409_apple_plugin_complete_detect(struct hda_codec *codec, int unplug)
@@ -1855,13 +2283,12 @@ static void cs8409_apple_plugin_complete_detect(struct hda_codec *codec, int unp
 	if (retval >= 0 && (retval & 0x80)) {
 		WRITE_ONCE(apple->jack_present, 1);
 		apple->headset_enable = 1;
-		cs42l83_complete_jack_detect(codec);
-		cs42l83_power_hs_bias_on(codec);
-		cs42l83_set_hs_auto_int(codec, true);
+		cs42l83_run_ops(codec, cs42l83_plug_detect_pre_ops,
+				ARRAY_SIZE(cs42l83_plug_detect_pre_ops));
 		if (unplug)
 			cs42l83_det_int1_setup(codec, false);
-		cs42l83_set_hpout_pulldown_off(codec);
-		cs42l83_headset_detect_on(codec);
+		cs42l83_run_ops(codec, cs42l83_plug_detect_post_ops,
+				ARRAY_SIZE(cs42l83_plug_detect_post_ops));
 	} else {
 		WRITE_ONCE(apple->jack_present, 0);
 		apple->headset_enable = 0;
@@ -1874,8 +2301,9 @@ static void cs8409_apple_headset_type_detect_event(struct hda_codec *codec)
 	int headset_type = 0;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	cs42l83_set_hs_auto_int(codec, false);
-	headset_type = cs42l83_headset_type(codec);
+	cs42l83_run_ops(codec, cs42l83_hs_auto_int_off_ops,
+			ARRAY_SIZE(cs42l83_hs_auto_int_off_ops));
+	headset_type = cs42l83_i2c_read(codec, CS42L42_HS_DET_STATUS);
 	if (headset_type < 0) {
 		codec_err(codec, "headset type i2c read failed (%d)\n",
 			  headset_type);
@@ -1887,22 +2315,14 @@ static void cs8409_apple_headset_type_detect_event(struct hda_codec *codec)
 		WRITE_ONCE(apple->have_mic, 1);
 	codec_dbg(codec, "headset type %d, mic %d\n", headset_type,
 		  READ_ONCE(apple->have_mic));
-	cs42l83_headset_detect_off(codec);
-	cs42l83_headset_set_hpout_clamp_disable(codec);
-	msleep(1);
-	cs42l83_set_hpout_clamp_enable(codec);
-	msleep(1);
-	if (apple->have_mic) {
-		cs42l83_enable_hsbias_auto_clamp_on(codec);
-		cs42l83_enable_hsbias_auto_clamp_off0(codec);
-		cs42l83_power_hs_bias_off(codec);
-		cs42l83_setup_button_detect(codec);
-		cs42l83_power_hs_bias_button_on(codec);
-		cs42l83_enable_hsbias_auto_clamp_off(codec);
-	} else {
-		cs42l83_headset_mic_detect_off(codec);
-		cs42l83_power_hs_bias_off(codec);
-	}
+	cs42l83_run_ops(codec, cs42l83_hs_detect_finish_ops,
+			ARRAY_SIZE(cs42l83_hs_detect_finish_ops));
+	if (apple->have_mic)
+		cs42l83_run_ops(codec, cs42l83_hs_mic_btn_detect_ops,
+				ARRAY_SIZE(cs42l83_hs_mic_btn_detect_ops));
+	else
+		cs42l83_run_ops(codec, cs42l83_hs_nomic_ops,
+				ARRAY_SIZE(cs42l83_hs_nomic_ops));
 }
 
 static void cs8409_apple_headset_button_detect_event(struct hda_codec *codec)
@@ -1972,13 +2392,6 @@ static void cs8409_apple_intmic_linein_disable(struct hda_codec *codec)
 					 model->reg82_linein_dmic_scl);
 }
 
-static void cs8409_apple_headset_mic_buttons_enable(struct hda_codec *codec)
-{
-	cs42l83_configure_headset_button_interrupts(codec);
-	cs42l83_enable_hsbias_auto_clamp_off(codec);
-	cs42l83_hsbias_sense_on(codec);
-}
-
 static void cs8409_apple_headset_unplug_event(struct hda_codec *codec)
 {
 	int retval;
@@ -1999,14 +2412,11 @@ static void cs8409_apple_unplug_handle_disconnect(struct hda_codec *codec)
 
 	if (!spec || !apple || !apple->model)
 		return;
-	cs42l83_det_int1_setup(codec, true);
-	cs42l83_set_hs_auto_int(codec, false);
-	cs42l83_headset_detect2_off(codec);
-	if (apple->have_mic) {
-		cs42l83_power_hs_bias_off(codec);
-		cs42l83_enable_hsbias_auto_clamp_off(codec);
-		cs42l83_disable_button_interrupts(codec);
-	}
+	cs42l83_run_ops(codec, cs42l83_unplug_init_ops,
+			ARRAY_SIZE(cs42l83_unplug_init_ops));
+	if (apple->have_mic)
+		cs42l83_run_ops(codec, cs42l83_unplug_mic_ops,
+				ARRAY_SIZE(cs42l83_unplug_mic_ops));
 
 	retval = cs42l83_headphone_sense(codec);
 	if (retval >= 0 && (retval & 0x80)) {
@@ -2022,11 +2432,12 @@ static void cs8409_apple_unplug_handle_disconnect(struct hda_codec *codec)
 		if (apple->playing || apple->headset_play_format_setup_needed == 0) {
 			cs42l83_headset_enable_off(codec);
 			cs42l83_power_off_codec_output(codec);
-			cs42l83_buffers_onoff(codec, 0);
+			cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x0000);
 			if (apple->have_mic && apple->headset_mic_configured) {
 				cs8409_apple_headset_amp_format_setup_disable(codec, 0);
 			} else {
-				cs42l83_power_onoff(codec, 0);
+				cs42l83_run_ops(codec, cs42l83_power_off_ops,
+						ARRAY_SIZE(cs42l83_power_off_ops));
 				cs8409_apple_headset_amp_format_setup_disable(codec, 1);
 			}
 
@@ -2056,8 +2467,10 @@ static void cs8409_apple_unplug_handle_disconnect(struct hda_codec *codec)
 				if (apple->capturing && apple->capturing_headset)
 					snd_hda_codec_cleanup_stream(codec,
 								     CS8409_PIN_ASP2_IN_A);
-				cs42l83_mic_set_enable(codec, false);
-				cs42l83_power_onoff(codec, 0);
+				cs42l83_run_ops(codec, cs42l83_mic_disable_ops,
+						ARRAY_SIZE(cs42l83_mic_disable_ops));
+				cs42l83_run_ops(codec, cs42l83_power_off_ops,
+						ARRAY_SIZE(cs42l83_power_off_ops));
 				cs42l83_headset_mic_format_setup_disable(codec, true);
 				cs8409_apple_set_headset_input_src(codec, false);
 				cs8409_apple_intmic_linein_resetup(codec);
@@ -2085,8 +2498,8 @@ static void cs8409_apple_unplug_handle_disconnect(struct hda_codec *codec)
 							    AC_PWRST_D3);
 			else if (apple->playing || apple->have_mic)
 				cs8409_apple_inputs_set_power(codec, AC_PWRST_D3);
-			cs42l83_headset_detect_off(codec);
-			cs42l83_headset_switch_control(codec);
+			cs42l83_run_ops(codec, cs42l83_unplug_finish_ops,
+					ARRAY_SIZE(cs42l83_unplug_finish_ops));
 		}
 	}
 
@@ -2147,18 +2560,17 @@ void cs8409_apple_reconcile_jack(struct hda_codec *codec)
 
 static void cs42l83_headset_play_setup_on(struct hda_codec *codec)
 {
-	cs42l83_configure_int_mclk(codec);
-	cs42l83_power_onoff(codec, 1);
-	cs42l83_configure_serial_port(codec);
-	cs42l83_output_set_input_sample_rate(codec);
+	cs42l83_run_ops(codec, cs42l83_play_setup_pre_ops,
+			ARRAY_SIZE(cs42l83_play_setup_pre_ops));
 	cs42l83_setup_audio_output(codec);
-	cs42l83_buffers_onoff(codec, 1);
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x000c);
 }
 
 static void cs42l83_headset_disable(struct hda_codec *codec)
 {
-	cs42l83_buffers_onoff(codec, 0);
-	cs42l83_power_onoff(codec, 0);
+	cs42l83_i2c_write(codec, CS42L42_ASP_RX_DAI0_EN, 0x0000);
+	cs42l83_run_ops(codec, cs42l83_power_off_ops,
+			ARRAY_SIZE(cs42l83_power_off_ops));
 }
 
 static void cs8409_apple_enable_headset_streaming(struct hda_codec *codec, bool enable_output)
@@ -2205,9 +2617,8 @@ static void cs8409_apple_enable_headset_mic_streaming(struct hda_codec *codec)
 {
 	cs8409_apple_read_gpio_status(codec);
 	cs42l83_headset_mic_format_setup_enable(codec, 0, 1);
-	cs42l83_input_set_output_sample_rate(codec);
-	cs42l83_mic_setup_audio_input(codec);
-	cs42l83_mic_set_enable(codec, true);
+	cs42l83_run_ops(codec, cs42l83_mic_input_enable_ops,
+			ARRAY_SIZE(cs42l83_mic_input_enable_ops));
 	cs42l83_set_power_state_on(codec, 1);
 	cs42l83_headset_mic_adc_unmutevol(codec, 1);
 }
@@ -2215,11 +2626,14 @@ static void cs8409_apple_enable_headset_mic_streaming(struct hda_codec *codec)
 static void cs8409_apple_disable_headset_mic_streaming(struct hda_codec *codec)
 {
 	cs42l83_headset_mic_adc_unmutevol(codec, 0);
-	cs42l83_power_off_codec_input(codec);
-	cs42l83_mic_set_enable(codec, false);
+	cs42l83_run_ops(codec, cs42l83_power_off_input_ops,
+			ARRAY_SIZE(cs42l83_power_off_input_ops));
+	cs42l83_run_ops(codec, cs42l83_mic_disable_ops,
+			ARRAY_SIZE(cs42l83_mic_disable_ops));
 	cs42l83_headset_mic_format_setup_disable(codec, false);
 	cs42l83_headset_mic_adc_unmutevol(codec, 0);
-	cs42l83_power_off_codec_input(codec);
+	cs42l83_run_ops(codec, cs42l83_power_off_input_ops,
+			ARRAY_SIZE(cs42l83_power_off_input_ops));
 }
 
 static void cs8409_apple_headcapture_real(struct hda_codec *codec)

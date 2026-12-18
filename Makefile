@@ -5,7 +5,7 @@ SRC_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 PKG_NAME := snd-hda-codec-cs8409
 PKG_VER := $(shell sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' $(SRC_DIR)/dkms.conf)
 
-snd-hda-codec-cs8409-objs := cs8409.o cs8409-tables.o cs8409-apple.o cs8409-apple-i2c.o cs8409-apple-hw.o
+snd-hda-codec-cs8409-objs := cs8409.o cs8409-tables.o cs8409-apple.o cs8409-apple-hw.o
 obj-m += snd-hda-codec-cs8409.o
 
 ccflags-y += -I$(SRC_DIR)/compat
@@ -14,7 +14,7 @@ KVER ?= $(shell uname -r)
 KDIR := /lib/modules/$(KVER)
 
 DKMS_SRC := /usr/src/$(PKG_NAME)-$(PKG_VER)
-DKMS_FILES := cs8409.c cs8409.h cs8409-tables.c cs8409-apple.c cs8409-apple.h cs8409-apple-i2c.c cs8409-apple-hw.c Makefile dkms.conf
+DKMS_FILES := cs8409.c cs8409.h cs8409-tables.c cs8409-apple.c cs8409-apple.h cs8409-apple-hw.c Makefile dkms.conf
 
 .PHONY: all clean install verify-abi dkms-build dkms-install dkms-uninstall dkms-remove
 

@@ -195,12 +195,6 @@ void cs8409_apple_jack_report_sync(struct hda_codec *codec);
 void cs8409_apple_mute_hp(struct hda_codec *codec);
 void cs8409_apple_unmute_hp(struct hda_codec *codec);
 
-/* Internal cross-file prototypes: cs8409-apple-i2c.c */
-unsigned int cs8409_apple_set_node_power(struct hda_codec *codec,
-					 hda_nid_t nid,
-					 unsigned int power_state);
-void cs8409_apple_afg_reset(struct hda_codec *codec);
-
 static inline int cs42l83_i2c_read(struct hda_codec *codec, unsigned int reg)
 {
 	struct cs8409_spec *spec;
@@ -246,46 +240,10 @@ static inline int cs42l83_i2c_bulk_write(struct hda_codec *codec,
 	return cs8409_i2c_bulk_write(spec->scodecs[CS8409_CODEC0], seq, count);
 }
 
-void cs42l83_headset_set_hpout_clamp_disable(struct hda_codec *codec);
-void cs42l83_complete_jack_detect(struct hda_codec *codec);
-void cs42l83_power_hs_bias_on(struct hda_codec *codec);
-void cs42l83_set_hs_auto_int(struct hda_codec *codec, bool enable);
-void cs42l83_det_int1_setup(struct hda_codec *codec, bool plug);
-void cs42l83_set_hpout_pulldown_off(struct hda_codec *codec);
-void cs42l83_headset_detect_on(struct hda_codec *codec);
-void cs42l83_headset_detect_off(struct hda_codec *codec);
-int cs42l83_headset_type(struct hda_codec *codec);
-void cs42l83_set_hpout_clamp_enable(struct hda_codec *codec);
-void cs42l83_headset_mic_detect_off(struct hda_codec *codec);
-void cs42l83_power_hs_bias_off(struct hda_codec *codec);
-void cs42l83_enable_hsbias_auto_clamp_on(struct hda_codec *codec);
-void cs42l83_enable_hsbias_auto_clamp_off0(struct hda_codec *codec);
-void cs42l83_setup_button_detect(struct hda_codec *codec);
-void cs42l83_power_hs_bias_button_on(struct hda_codec *codec);
-void cs42l83_enable_hsbias_auto_clamp_off(struct hda_codec *codec);
-int cs42l83_handle_button_detect(struct hda_codec *codec);
-int cs42l83_mic_connected(struct hda_codec *codec);
-void cs42l83_configure_int_mclk(struct hda_codec *codec);
-void cs42l83_power_onoff(struct hda_codec *codec, bool onflag);
-void cs42l83_configure_serial_port(struct hda_codec *codec);
-void cs42l83_output_set_input_sample_rate(struct hda_codec *codec);
-void cs42l83_setup_audio_output(struct hda_codec *codec);
-void cs42l83_buffers_onoff(struct hda_codec *codec, bool onflag);
+/* Internal cross-file prototypes: cs8409-apple-hw.c */
 void cs42l83_headset_enable_on(struct hda_codec *codec);
-void cs42l83_headset_detect2_off(struct hda_codec *codec);
-void cs42l83_disable_button_interrupts(struct hda_codec *codec);
-void cs42l83_headset_switch_control(struct hda_codec *codec);
 void cs42l83_headset_enable_off(struct hda_codec *codec);
 void cs42l83_power_off_codec_output(struct hda_codec *codec);
-void cs42l83_power_off_codec_input(struct hda_codec *codec);
-void cs42l83_input_set_output_sample_rate(struct hda_codec *codec);
-void cs42l83_mic_setup_audio_input(struct hda_codec *codec);
-void cs42l83_mic_set_enable(struct hda_codec *codec, bool enable);
-void cs42l83_configure_headset_button_interrupts(struct hda_codec *codec);
-void cs42l83_hsbias_sense_on(struct hda_codec *codec);
-void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec, int unmute);
-
-/* Internal cross-file prototypes: cs8409-apple-hw.c */
 bool cs8409_apple_jack_changed(struct hda_codec *codec);
 void cs8409_apple_reconcile_jack(struct hda_codec *codec);
 void cs42l83_set_power_state_on(struct hda_codec *codec, int instate);
