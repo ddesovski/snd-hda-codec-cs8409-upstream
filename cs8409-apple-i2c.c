@@ -17,8 +17,8 @@ unsigned int cs8409_apple_set_node_power(struct hda_codec *codec, hda_nid_t nid,
 	}
 
 	if (((state >> 4) & 0x0f) != power_state || (state & 0x0f) != power_state) {
-		if (nid == 0x01 || (wcaps & AC_WCAP_POWER)) {
-			if (nid != 0x01 && codec->power_filter) {
+		if (nid == CS8409_PIN_AFG || (wcaps & AC_WCAP_POWER)) {
+			if (nid != CS8409_PIN_AFG && codec->power_filter) {
 				state = codec->power_filter(codec, nid, power_state);
 				if (state == power_state || power_state != AC_PWRST_D3)
 					snd_hda_codec_write(codec, nid, 0,
@@ -131,10 +131,10 @@ void cs42l83_power_hs_bias_off(struct hda_codec *codec)
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x008a);
 	cs42l83_i2c_write(codec, CS42L42_MISC_DET_CTL, 0x0003);
-	msleep(0x28);
+	msleep(40);
 	cs42l83_i2c_read(codec, CS42L42_HSDET_CTL2);
 	cs42l83_i2c_write(codec, CS42L42_HSDET_CTL2, 0x0082);
-	msleep(0x14);
+	msleep(20);
 }
 
 void cs42l83_enable_hsbias_auto_clamp_on(struct hda_codec *codec)
@@ -328,7 +328,8 @@ static int cs42l83_write_test_seq(struct hda_codec *codec,
 		int relock;
 
 		cs8409_i2c_reset_cache(codec);
-		relock = cs42l83_i2c_write(codec, CS42L83_TEST_KEY, 0x0000);
+		relock = cs42l83_i2c_write(codec, CS42L83_TEST_KEY,
+					   CS42L83_TEST_KEY_LOCK);
 		if (relock < 0)
 			codec_warn(codec, "failed to relock test key (%d)\n",
 				   relock);
@@ -337,10 +338,10 @@ static int cs42l83_write_test_seq(struct hda_codec *codec,
 }
 
 static const struct cs8409_i2c_param cs42l83_hp_enable_seq[] = {
-	{ CS42L83_TEST_KEY, 0x0099 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_UNLOCK },
 	{ CS42L83_HS_CTL_UNDOC, 0x0030 },
 	{ CS42L83_CLASSH_CTL, 0x0000 },
-	{ CS42L83_TEST_KEY, 0x0000 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_LOCK },
 };
 
 void cs42l83_headset_enable_on(struct hda_codec *codec)
@@ -376,10 +377,10 @@ void cs42l83_headset_switch_control(struct hda_codec *codec)
 }
 
 static const struct cs8409_i2c_param cs42l83_hp_disable_seq[] = {
-	{ CS42L83_TEST_KEY, 0x0099 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_UNLOCK },
 	{ CS42L83_HS_CTL_UNDOC, 0x0010 },
 	{ CS42L83_CLASSH_CTL, 0x0020 },
-	{ CS42L83_TEST_KEY, 0x0000 },
+	{ CS42L83_TEST_KEY, CS42L83_TEST_KEY_LOCK },
 };
 
 void cs42l83_headset_enable_off(struct hda_codec *codec)

@@ -36,8 +36,21 @@
 #define CS8409_CS42L83_RESET	0x02
 #define CS8409_CS42L83_INT	0x01
 
+/* Undocumented CS8409 vendor verb from macOS I/O traces */
+#define CS8409_APPLE_VENDOR_VERB_7F0	0x7f0
+#define CS8409_APPLE_7F0_ASP_ON		0xb6	/* ASP enable */
+#define CS8409_APPLE_7F0_GPI_UR		0xb7	/* GPIO unsol enable */
+#define CS8409_APPLE_7F0_OFF		0x00	/* disable */
+
+/* HDA stream formats: 44.1 kHz base, 24-bit sample width */
+#define CS8409_APPLE_FMT_44K1_24B_4CH	0x4033
+#define CS8409_APPLE_FMT_44K1_24B_2CH	0x4031
+
 /* CS42L83 registers not defined in <sound/cs42l42.h> */
 #define CS42L83_TEST_KEY		(CS42L42_PAGE_10 + 0x7E)
+/* Unlocks undocumented CS42L83 test registers; sequence taken from macOS I/O traces. */
+#define CS42L83_TEST_KEY_UNLOCK		0x99
+#define CS42L83_TEST_KEY_LOCK		0x00
 #define CS42L83_HS_CTL_UNDOC		(CS42L42_PAGE_1B + 0x08)
 #define CS42L83_DET_INT1_STATUS		(CS42L42_PAGE_1B + 0x7B)
 #define CS42L83_DET_INT2_STATUS		(CS42L42_PAGE_1B + 0x7C)

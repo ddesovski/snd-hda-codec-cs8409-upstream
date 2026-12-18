@@ -143,7 +143,8 @@ static int cs8409_apple_boot_init(struct hda_codec *codec)
 		for (stream = 0; stream < 2; stream++) {
 			struct hda_pcm_stream *hinfo = &info->stream[stream];
 
-			if (stream == SNDRV_PCM_STREAM_PLAYBACK && hinfo->nid == 0x02) {
+			if (stream == SNDRV_PCM_STREAM_PLAYBACK &&
+			    hinfo->nid == CS8409_PIN_ASP1_OUT_A) {
 				hinfo->rates = SNDRV_PCM_RATE_44100;
 				hinfo->formats = SNDRV_PCM_FMTBIT_S32_LE | SNDRV_PCM_FMTBIT_S24_LE;
 				hinfo->ops.prepare = cs8409_apple_playback_pcm_prepare;
@@ -556,20 +557,20 @@ static const struct hda_codec_ops cs8409_apple_patch_ops = {
 #endif
 
 static const struct hda_pintbl imac_live_reset_pincfgs[] = {
-	{ 0x24, 0x90100110 }, /* internal speaker, channel 0 */
-	{ 0x25, 0x90100111 }, /* internal speaker, channel 1 */
-	{ 0x2c, 0x002b4020 }, /* headphone output */
-	{ 0x3c, 0x00ab9030 }, /* headset microphone */
-	{ 0x45, 0x90a00100 }, /* internal microphone */
+	{ CS8409_PIN_ASP1_TRANSMITTER_A, 0x90100110 }, /* internal speaker, channel 0 */
+	{ CS8409_PIN_ASP1_TRANSMITTER_B, 0x90100111 }, /* internal speaker, channel 1 */
+	{ CS8409_CS42L83_HP_PIN_NID, 0x002b4020 }, /* headphone output */
+	{ CS8409_CS42L83_HP_MIC_PIN_NID, 0x00ab9030 }, /* headset microphone */
+	{ CS8409_PIN_DMIC2_IN, 0x90a00100 }, /* internal microphone */
 	{ }
 };
 
 static const struct hda_pintbl mbp_live_reset_pincfgs[] = {
-	{ 0x24, 0x90100110 }, /* internal speaker, channel 0 */
-	{ 0x25, 0x90100111 }, /* internal speaker, channel 1 */
-	{ 0x2c, 0x002b4020 }, /* headphone output */
-	{ 0x3c, 0x00ab9030 }, /* headset microphone */
-	{ 0x44, 0xa0a60100 }, /* internal microphone */
+	{ CS8409_PIN_ASP1_TRANSMITTER_A, 0x90100110 }, /* internal speaker, channel 0 */
+	{ CS8409_PIN_ASP1_TRANSMITTER_B, 0x90100111 }, /* internal speaker, channel 1 */
+	{ CS8409_CS42L83_HP_PIN_NID, 0x002b4020 }, /* headphone output */
+	{ CS8409_CS42L83_HP_MIC_PIN_NID, 0x00ab9030 }, /* headset microphone */
+	{ CS8409_PIN_DMIC1_IN, 0xa0a60100 }, /* internal microphone */
 	{ }
 };
 
