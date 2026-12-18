@@ -69,7 +69,7 @@ static int cs8409_apple_playback_pcm_prepare(struct hda_pcm_stream *hinfo,
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
 
-	codec_dbg(codec, "cs8409_apple_playback_pcm_prepare: NID=0x%x, stream=0x%x, format=0x%x\n",
+	codec_dbg(codec, "playback prepare: nid 0x%x stream 0x%x format 0x%x\n",
 		  hinfo->nid, stream_tag, format);
 
 	cs8409_apple_pcm_playback_pre_prepare_hook(hinfo, codec, stream_tag, format, substream,
@@ -112,7 +112,8 @@ static int cs8409_apple_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 	mutex_lock(&apple->mutex);
 	nid = cs8409_apple_get_active_capture_nid(codec, hinfo);
 
-	codec_dbg(codec, "cs8409_apple_capture_pcm_prepare: NID=0x%x (active 0x%x), stream=0x%x, format=0x%x\n",
+	codec_dbg(codec,
+		  "capture prepare: nid 0x%x (active 0x%x) stream 0x%x format 0x%x\n",
 		  hinfo->nid, nid, stream_tag, format);
 
 	if (spec->gen.dyn_adc_switch) {
@@ -127,7 +128,7 @@ static int cs8409_apple_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
 	if (nid == apple->model->intmic_adc_nid || nid == CS8409_PIN_ASP2_IN_A)
 		snd_hda_codec_setup_stream(codec, nid, stream_tag, 0, format);
 	else
-		codec_warn(codec, "cs8409_apple_capture_pcm_prepare: unexpected input nid 0x%x\n", nid);
+		codec_warn(codec, "unexpected capture input nid 0x%x\n", nid);
 
 	cs8409_apple_capture_pcm_hook(hinfo, codec, substream, HDA_GEN_PCM_ACT_PREPARE);
 
@@ -154,8 +155,6 @@ static int cs8409_apple_boot_init(struct hda_codec *codec)
 
 	if (!apple || !apple->model)
 		return -ENODEV;
-
-	codec_dbg(codec, "cs8409_apple_boot_init\n");
 
 	list_for_each_entry(info, &codec->pcm_list_head, list) {
 		int stream;
@@ -184,7 +183,6 @@ static int cs8409_apple_boot_init(struct hda_codec *codec)
 
 int cs8409_apple_init(struct hda_codec *codec)
 {
-	codec_dbg(codec, "cs8409_apple_init\n");
 	return 0;
 }
 
@@ -198,7 +196,7 @@ static void cs8409_apple_save_gpio_state(struct hda_codec *codec)
 	gpio_mask = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_MASK, 0);
 	gpio_dir = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DIRECTION, 0);
 	if (gpio_mask == 0xffffffff || gpio_dir == 0xffffffff) {
-		codec_warn(codec, "cs8409_apple_save_gpio_state: GPIO verb read failed\n");
+		codec_warn(codec, "failed to read gpio state\n");
 		return;
 	}
 	apple->boot_gpio_mask = gpio_mask;
@@ -216,7 +214,7 @@ static bool cs8409_apple_lost_state(struct hda_codec *codec)
 	gpio_mask = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_MASK, 0);
 	gpio_dir = snd_hda_codec_read(codec, codec->core.afg, 0, AC_VERB_GET_GPIO_DIRECTION, 0);
 	if (gpio_mask == 0xffffffff || gpio_dir == 0xffffffff) {
-		codec_warn(codec, "cs8409_apple_lost_state: GPIO verb read failed\n");
+		codec_warn(codec, "failed to read gpio state\n");
 		return false;
 	}
 	if (!apple->boot_gpio_mask)
@@ -224,7 +222,8 @@ static bool cs8409_apple_lost_state(struct hda_codec *codec)
 		       (gpio_mask & spec->gpio_mask) != spec->gpio_mask;
 	if (gpio_mask == apple->boot_gpio_mask && gpio_dir == apple->boot_gpio_dir)
 		return false;
-	codec_dbg(codec, "cs8409_apple_lost_state: mask=0x%02x dir=0x%02x (expected 0x%02x/0x%02x)\n",
+	codec_dbg(codec,
+		  "codec state lost: gpio mask 0x%02x dir 0x%02x (expected 0x%02x/0x%02x)\n",
 		  gpio_mask, gpio_dir, apple->boot_gpio_mask, apple->boot_gpio_dir);
 	return true;
 }
@@ -358,7 +357,7 @@ int cs8409_apple_resume(struct hda_codec *codec)
 	if (!spec || !apple)
 		return 0;
 
-	codec_dbg(codec, "cs8409_apple_resume\n");
+	codec_dbg(codec, "resume\n");
 
 #ifdef CS8409_NEW_HDA_OPS
 	cs8409_apple_init(codec);
@@ -392,7 +391,7 @@ int cs8409_apple_resume(struct hda_codec *codec)
 		if (cs8409_apple_boot_setup(codec) == 0)
 			cs8409_apple_save_gpio_state(codec);
 		else
-			codec_err(codec, "cs8409_apple_resume: boot setup failed\n");
+			codec_err(codec, "resume boot setup failed\n");
 
 		apple->headset_phase = 2;
 
@@ -419,7 +418,7 @@ int cs8409_apple_suspend(struct hda_codec *codec)
 	struct cs8409_spec *spec = codec->spec;
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 
-	codec_dbg(codec, "cs8409_apple_suspend\n");
+	codec_dbg(codec, "suspend\n");
 	if (!spec || !apple)
 		return 0;
 	cancel_work_sync(&apple->resume_jack_work);
@@ -450,8 +449,6 @@ int cs8409_apple_build_controls(struct hda_codec *codec)
 {
 	int err;
 
-	codec_dbg(codec, "cs8409_apple_build_controls\n");
-
 	err = cs8409_apple_boot_init(codec);
 	if (err < 0)
 		return err;
@@ -473,8 +470,6 @@ int cs8409_apple_build_pcms(struct hda_codec *codec)
 {
 	int retval;
 	struct hda_pcm *pcm;
-
-	codec_dbg(codec, "cs8409_apple_build_pcms\n");
 
 	retval = snd_hda_gen_build_pcms(codec);
 	if (retval < 0)
@@ -520,7 +515,7 @@ void cs8409_apple_unsol_event(struct hda_codec *codec, unsigned int res)
 
 	snd_hda_power_up_pm(codec);
 	mutex_lock(&apple->mutex);
-	codec_dbg(codec, "cs8409_apple_unsol_event UNSOL 0x%08x tag 0x%02x\n",
+	codec_dbg(codec, "unsol event 0x%08x tag 0x%02x\n",
 		  res, (res & AC_UNSOL_RES_TAG) >> AC_UNSOL_RES_TAG_SHIFT);
 	cs8409_apple_unsol_response(codec, res);
 	cs8409_apple_unlock_and_report(codec);
@@ -758,7 +753,7 @@ static int cs8409_apple_exec_verb(struct hdac_device *dev, unsigned int cmd, uns
 			handled = true;
 		}
 		if (handled) {
-			codec_dbg(codec, "cs 8409 exec verb pin sense 0x%04x %d\n",
+			codec_dbg(codec, "pin sense nid 0x%04x present %d\n",
 				  nid, present);
 			if (res)
 				*res = present ? AC_PINSENSE_PRESENCE : 0;
@@ -1182,7 +1177,7 @@ int cs8409_apple_probe(struct hda_codec *codec)
 			model = &cs8409_apple_mbp_max_model;
 			break;
 		default:
-			codec_err(codec, "UNKNOWN subsystem id 0x%08x\n",
+			codec_err(codec, "unknown subsystem id 0x%08x\n",
 				  codec->core.subsystem_id);
 			return -ENODEV;
 		}

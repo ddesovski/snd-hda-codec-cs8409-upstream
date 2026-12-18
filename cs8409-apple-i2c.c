@@ -11,8 +11,7 @@ unsigned int cs8409_apple_set_node_power(struct hda_codec *codec, hda_nid_t nid,
 
 	state = snd_hda_codec_read(codec, nid, 0, AC_VERB_GET_POWER_STATE, 0);
 	if (state & AC_PWRST_ERROR) {
-		codec_info(codec,
-			   "cs8409_apple_set_node_power ERROR!! nid 0x%02x 0x%04x\n",
+		codec_warn(codec, "node 0x%02x power state error 0x%04x\n",
 			   nid, state);
 		return state;
 	}
@@ -32,8 +31,8 @@ unsigned int cs8409_apple_set_node_power(struct hda_codec *codec, hda_nid_t nid,
 			}
 			state = snd_hda_sync_power_state(codec, nid, power_state);
 		} else {
-			codec_info(codec,
-				   "cs8409_apple_set_node_power no power cap!!\n");
+			codec_dbg(codec, "node 0x%02x has no power control\n",
+				  nid);
 		}
 	}
 
@@ -219,7 +218,7 @@ int cs42l83_handle_button_detect(struct hda_codec *codec)
 	ret_mask = cs42l83_i2c_read(codec, CS42L42_DET_INT2_MASK);
 
 	if (ret_mask < 0 || (~ret_mask & 0x18) != 0x18) {
-		codec_warn(codec, "cs42l83_handle_button_detect invalid mask 0x%08x\n", ret_mask);
+		codec_warn(codec, "invalid button detect mask 0x%08x\n", ret_mask);
 		return 0;
 	}
 
@@ -381,7 +380,7 @@ static int cs42l83_write_test_seq(struct hda_codec *codec,
 		cs8409_i2c_reset_cache(codec);
 		relock = cs42l83_i2c_write(codec, CS42L83_TEST_KEY, 0x0000);
 		if (relock < 0)
-			codec_warn(codec, "cs42l83_write_test_seq: failed to relock test key (%d)\n",
+			codec_warn(codec, "failed to relock test key (%d)\n",
 				   relock);
 	}
 	return ret;
