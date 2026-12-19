@@ -651,23 +651,6 @@ static void cs42l83_clear_irq_status_regs(struct hda_codec *codec,
 	cs42l83_i2c_read(codec, CS42L42_TSRS_PLUG_STATUS);
 }
 
-static int cs8409_i2c_write_unpaged_seq(struct hda_codec *codec, u8 i2c_addr,
-					const struct cs8409_i2c_param *seq,
-					size_t count)
-{
-	size_t i;
-	int err;
-
-	for (i = 0; i < count; i++) {
-		err = cs8409_i2c_write_unpaged(codec, i2c_addr, seq[i].addr, seq[i].value);
-		if (err < 0)
-			return err;
-		if (seq[i].delay)
-			fsleep(seq[i].delay);
-	}
-	return 0;
-}
-
 static void cs8409_apple_read_speaker_id(struct hda_codec *codec)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
@@ -768,6 +751,212 @@ static void cs42l83_inithw(struct hda_codec *codec)
 	cs42l83_i2c_write(codec, CS42L42_MIC_DET_CTL1, 0x009f);
 }
 
+enum cs8409_amp_op_type {
+	AMP_OP_W,
+	AMP_OP_R,
+	AMP_OP_RW,
+};
+
+enum cs8409_amp_val_src {
+	AMP_VAL_LIT,
+	AMP_VAL_VOL,
+	AMP_VAL_CH,
+	AMP_VAL_CH_BIT,
+};
+
+struct cs8409_amp_op {
+	u8 type;
+	u8 reg;
+	u8 val;
+	u8 src;
+};
+
+struct cs8409_apple_amp_ops {
+	const struct cs8409_amp_op *reset_ops;
+	unsigned int n_reset_ops;
+	const struct cs8409_amp_op *setup_ops;
+	unsigned int n_setup_ops;
+	const struct cs8409_amp_op *enable_ops;
+	unsigned int n_enable_ops;
+	const struct cs8409_amp_op *disable_ops;
+	unsigned int n_disable_ops;
+	u8 default_vol;
+};
+
+#define AMP_W(r, v)		{ .type = AMP_OP_W, .reg = (r), .val = (v) }
+#define AMP_R(r)		{ .type = AMP_OP_R, .reg = (r) }
+#define AMP_RW(r, v)		{ .type = AMP_OP_RW, .reg = (r), .val = (v) }
+#define AMP_W_VOL(r)		{ .type = AMP_OP_W, .reg = (r), .src = AMP_VAL_VOL }
+#define AMP_W_CH(r)		{ .type = AMP_OP_W, .reg = (r), .src = AMP_VAL_CH }
+#define AMP_RW_CH(r, v) \
+	{ .type = AMP_OP_RW, .reg = (r), .val = (v), .src = AMP_VAL_CH }
+#define AMP_W_CH_BIT(r)		{ .type = AMP_OP_W, .reg = (r), .src = AMP_VAL_CH_BIT }
+
+static int cs8409_apple_amp_run_ops(struct hda_codec *codec, u8 i2c_addr,
+				    const struct cs8409_amp_op *ops,
+				    unsigned int n, unsigned int vol,
+				    unsigned int ch, bool stop_on_err)
+{
+	int err = 0;
+	unsigned int i;
+
+	if (WARN_ON_ONCE(ch >= 8))
+		return -EINVAL;
+
+	for (i = 0; i < n; i++) {
+		u8 val = ops[i].val;
+		int r = 0;
+
+		switch (ops[i].src) {
+		case AMP_VAL_VOL:
+			val = vol;
+			break;
+		case AMP_VAL_CH:
+			val |= ch;
+			break;
+		case AMP_VAL_CH_BIT:
+			val |= BIT(ch);
+			break;
+		default:
+			break;
+		}
+
+		switch (ops[i].type) {
+		case AMP_OP_W:
+			r = cs8409_i2c_write_unpaged(codec, i2c_addr,
+						     ops[i].reg, val);
+			break;
+		case AMP_OP_R:
+			cs8409_i2c_read_unpaged(codec, i2c_addr, ops[i].reg);
+			continue;
+		case AMP_OP_RW:
+			cs8409_i2c_read_unpaged(codec, i2c_addr, ops[i].reg);
+			r = cs8409_i2c_write_unpaged(codec, i2c_addr,
+						     ops[i].reg, val);
+			break;
+		}
+		if (r < 0) {
+			if (!err)
+				err = r;
+			if (stop_on_err)
+				return err;
+		}
+	}
+
+	return err;
+}
+
+static const struct cs8409_amp_op tas5764_reset_ops[] = {
+	AMP_W(TAS5764_POWER_CTRL, 0xfc),
+	AMP_W(TAS5764_DIGITAL_CTRL, 0x04),
+	AMP_W(TAS5764_VOL_CTRL, 0x80),
+	AMP_W(TAS5764_CH_VOL, 0xcf),
+	AMP_W(TAS5764_ANALOG_CTRL, 0x51),
+	AMP_W(TAS5764_FAULT_CFG, 0x00),
+	AMP_W(TAS5764_DIGITAL_CLIP1, 0xff),
+	AMP_W(TAS5764_DIGITAL_CLIP2, 0xfc),
+	AMP_W(TAS5764_REG_13, 0x00),
+	AMP_W(TAS5764_REG_14, 0x02),
+};
+
+static const struct cs8409_amp_op tas5764_setup_ops[] = {
+	AMP_RW(TAS5764_DIGITAL_CTRL, 0x44),
+	AMP_RW_CH(TAS5764_VOL_CTRL, 0x80),
+	AMP_RW(TAS5764_ANALOG_CTRL, 0x55),
+	AMP_RW(TAS5764_FAULT_CFG, 0x18),
+	AMP_W_VOL(TAS5764_CH_VOL),
+	AMP_RW(TAS5764_REG_13, 0x00),
+	AMP_RW(TAS5764_DIGITAL_CTRL, 0x44),
+};
+
+static const struct cs8409_amp_op tas5764_enable_ops[] = {
+	AMP_RW(TAS5764_POWER_CTRL, 0xfd),
+};
+
+static const struct cs8409_amp_op tas5764_disable_ops[] = {
+	AMP_RW(TAS5764_POWER_CTRL, 0xfc),
+};
+
+const struct cs8409_apple_amp_ops cs8409_apple_tas5764_amp_ops = {
+	.reset_ops = tas5764_reset_ops,
+	.n_reset_ops = ARRAY_SIZE(tas5764_reset_ops),
+	.setup_ops = tas5764_setup_ops,
+	.n_setup_ops = ARRAY_SIZE(tas5764_setup_ops),
+	.enable_ops = tas5764_enable_ops,
+	.n_enable_ops = ARRAY_SIZE(tas5764_enable_ops),
+	.disable_ops = tas5764_disable_ops,
+	.n_disable_ops = ARRAY_SIZE(tas5764_disable_ops),
+};
+
+static const struct cs8409_amp_op ssm3515_reset_ops[] = {
+	AMP_W(SSM3515_PWR_CTRL, 0x83),
+};
+
+static const struct cs8409_amp_op ssm3515_setup_ops[] = {
+	AMP_W_CH(SSM3515_SAI_CTRL2),
+	AMP_W(SSM3515_GEC_CTRL, 0x11),
+	AMP_W_VOL(SSM3515_DAC_VOL),
+	AMP_W(SSM3515_SAI_CTRL1, 0x51),
+	AMP_RW(SSM3515_DAC_CTRL, 0x32),
+	AMP_RW(SSM3515_DAC_CTRL, 0x32),
+	AMP_W(SSM3515_PWR_CTRL, 0x00),
+};
+
+static const struct cs8409_amp_op ssm3515_disable_ops[] = {
+	AMP_W(SSM3515_PWR_CTRL, 0x01),
+};
+
+const struct cs8409_apple_amp_ops cs8409_apple_ssm3515_amp_ops = {
+	.reset_ops = ssm3515_reset_ops,
+	.n_reset_ops = ARRAY_SIZE(ssm3515_reset_ops),
+	.setup_ops = ssm3515_setup_ops,
+	.n_setup_ops = ARRAY_SIZE(ssm3515_setup_ops),
+	.disable_ops = ssm3515_disable_ops,
+	.n_disable_ops = ARRAY_SIZE(ssm3515_disable_ops),
+	.default_vol = 0x48,
+};
+
+static const struct cs8409_amp_op max98706_reset_ops[] = {
+	AMP_W(MAX98706_RESET_CTRL, 0x01),
+};
+
+static const struct cs8409_amp_op max98706_setup_ops[] = {
+	AMP_W(MAX98706_SW_RESET, 0x01),
+	AMP_W(MAX98706_PCM_MODE, 0x08),
+	AMP_W(MAX98706_PCM_CFG, 0xe4),
+	AMP_W_CH_BIT(MAX98706_PCM_RX_EN),
+	AMP_W(MAX98706_PCM_TX_EN, 0x00),
+	AMP_W_CH(MAX98706_PCM_RX_SRC),
+	AMP_W(MAX98706_PCM_TX_SRC, 0x00),
+	AMP_W_VOL(MAX98706_SPK_VOL),
+	AMP_W(MAX98706_SPK_GAIN, 0x05),
+	AMP_W(MAX98706_REG_4A, 0x21),
+	AMP_W(MAX98706_REG_4D, 0x07),
+	AMP_W(MAX98706_REG_55, 0x34),
+	AMP_RW(MAX98706_PCM_CLK, 0x07),
+	AMP_W(MAX98706_REG_09, 0x3f),
+	AMP_W(MAX98706_REG_0A, 0x7f),
+	AMP_W(MAX98706_REG_0F, 0x0e),
+	AMP_W(MAX98706_GLOBAL_EN, 0x01),
+};
+
+static const struct cs8409_amp_op max98706_disable_ops[] = {
+	AMP_W(MAX98706_GLOBAL_EN, 0x00),
+	AMP_R(MAX98706_IRQ_STATUS),
+	AMP_R(MAX98706_IRQ_STATE),
+	AMP_R(MAX98706_IRQ_CLEAR),
+};
+
+const struct cs8409_apple_amp_ops cs8409_apple_max98706_amp_ops = {
+	.reset_ops = max98706_reset_ops,
+	.n_reset_ops = ARRAY_SIZE(max98706_reset_ops),
+	.setup_ops = max98706_setup_ops,
+	.n_setup_ops = ARRAY_SIZE(max98706_setup_ops),
+	.disable_ops = max98706_disable_ops,
+	.n_disable_ops = ARRAY_SIZE(max98706_disable_ops),
+	.default_vol = 0x01,
+};
+
 static void cs8409_apple_setup_amp_gpio(struct hda_codec *codec,
 					const struct cs8409_apple_model *model)
 {
@@ -781,48 +970,20 @@ static void cs8409_apple_setup_amp_gpio(struct hda_codec *codec,
 			    model->amp_gpio_mask);
 }
 
-static const struct cs8409_i2c_param tas5764_reset_seq[] = {
-	{ TAS5764_POWER_CTRL, 0x00fc },
-	{ TAS5764_DIGITAL_CTRL, 0x0004 },
-	{ TAS5764_VOL_CTRL, 0x0080 },
-	{ TAS5764_CH_VOL, 0x00cf },
-	{ TAS5764_ANALOG_CTRL, 0x0051 },
-	{ TAS5764_FAULT_CFG, 0x0000 },
-	{ TAS5764_DIGITAL_CLIP1, 0x00ff },
-	{ TAS5764_DIGITAL_CLIP2, 0x00fc },
-	{ TAS5764_REG_13, 0x0000 },
-	{ TAS5764_REG_14, 0x0002 },
-};
-
 static void cs8409_apple_amps_reset(struct hda_codec *codec)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
+	const struct cs8409_apple_amp_ops *amp = model ? model->amp_ops : NULL;
 	int i;
 
-	if (!model)
+	if (!amp)
 		return;
-	switch (model->amp_type) {
-	case CS8409_APPLE_AMP_MAX98706:
-		for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++) {
-			cs8409_apple_setup_amp_gpio(codec, model);
-			cs8409_i2c_write_unpaged(codec, model->amp_addrs[i],
-						 MAX98706_RESET_CTRL, 0x0001);
-		}
-		break;
-	case CS8409_APPLE_AMP_SSM3515:
-		for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++)
-			cs8409_i2c_write_unpaged(codec, model->amp_addrs[i],
-						 SSM3515_PWR_CTRL, 0x0083);
-		break;
-	case CS8409_APPLE_AMP_TAS5764:
-		for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++) {
-			cs8409_apple_setup_amp_gpio(codec, model);
-			cs8409_i2c_write_unpaged_seq(codec, model->amp_addrs[i],
-						     tas5764_reset_seq,
-						     ARRAY_SIZE(tas5764_reset_seq));
-		}
-		break;
+	for (i = 0; i < ARRAY_SIZE(model->amp_addrs); i++) {
+		cs8409_apple_setup_amp_gpio(codec, model);
+		cs8409_apple_amp_run_ops(codec, model->amp_addrs[i],
+					 amp->reset_ops, amp->n_reset_ops,
+					 0, 0, true);
 	}
 }
 
@@ -1075,42 +1236,33 @@ static void cs8409_apple_setup_tdm_amps12(struct hda_codec *codec, int setrate, 
 			    AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040);
 }
 
-static void cs8409_apple_setup_amp_max98706(struct hda_codec *codec, u8 amp_address,
-					    unsigned int amp_volume, unsigned int channel);
-static void cs8409_apple_setup_amp_ssm3515(struct hda_codec *codec, u8 amp_address,
-					   unsigned int amp_volume, unsigned int channel);
-static void cs8409_apple_setup_amp_tas5764(struct hda_codec *codec, u8 amp_address,
-					   unsigned int amp_volume, unsigned int channel,
-					   int amp_enable);
-static void cs8409_apple_setup_amp_pair(struct hda_codec *codec, unsigned int pair_idx,
+static void cs8409_apple_setup_amp_pair(struct hda_codec *codec,
+					unsigned int pair_idx,
 					int amps_enable)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
-	u8 addr0, addr1;
-	unsigned int ch0 = pair_idx;
-	unsigned int ch1 = pair_idx + 2;
+	const struct cs8409_apple_amp_ops *amp = model ? model->amp_ops : NULL;
+	unsigned int vol, i;
 
-	if (!apple || !model || pair_idx >= 2)
+	if (!apple || !amp || pair_idx >= 2)
 		return;
-	addr0 = model->amp_addrs[pair_idx * 2];
-	addr1 = model->amp_addrs[pair_idx * 2 + 1];
-	switch (model->amp_type) {
-	case CS8409_APPLE_AMP_MAX98706:
-		cs8409_apple_setup_amp_max98706(codec, addr0, 0x01, ch0);
-		cs8409_apple_setup_amp_max98706(codec, addr1, 0x01, ch1);
-		break;
-	case CS8409_APPLE_AMP_SSM3515:
-		cs8409_apple_setup_amp_ssm3515(codec, addr0, 0x48, ch0);
-		cs8409_apple_setup_amp_ssm3515(codec, addr1, 0x48, ch1);
-		break;
-	case CS8409_APPLE_AMP_TAS5764: {
-		unsigned int vol = apple->spk_mute[pair_idx] ? 0x00 : apple->spk_vol[pair_idx];
 
-		cs8409_apple_setup_amp_tas5764(codec, addr0, vol, ch0, amps_enable);
-		cs8409_apple_setup_amp_tas5764(codec, addr1, vol, ch1, amps_enable);
-		break;
-	}
+	vol = model->has_hw_spk_vol ?
+	      (apple->spk_mute[pair_idx] ? 0x00 : apple->spk_vol[pair_idx]) :
+	      amp->default_vol;
+
+	for (i = 0; i < 2; i++) {
+		u8 addr = model->amp_addrs[pair_idx * 2 + i];
+		unsigned int ch = pair_idx + i * 2;
+		int err;
+
+		err = cs8409_apple_amp_run_ops(codec, addr, amp->setup_ops,
+					       amp->n_setup_ops, vol, ch, true);
+		if (err >= 0 && amps_enable && amp->enable_ops)
+			cs8409_apple_amp_run_ops(codec, addr, amp->enable_ops,
+						 amp->n_enable_ops, vol, ch,
+						 true);
 	}
 }
 
@@ -1160,131 +1312,6 @@ static void cs8409_apple_setup_tdm_amps34(struct hda_codec *codec, int nullforma
 			    AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000040);
 }
 
-static const struct cs8409_i2c_param max98706_pre_setup_seq[] = {
-	{ MAX98706_SW_RESET, 0x0001 },
-	{ MAX98706_PCM_MODE, 0x0008 },
-	{ MAX98706_PCM_CFG, 0x00e4 },
-};
-
-static const struct cs8409_i2c_param max98706_mid_setup_seq[] = {
-	{ MAX98706_SPK_GAIN, 0x0005 },
-	{ MAX98706_REG_4A, 0x0021 },
-	{ MAX98706_REG_4D, 0x0007 },
-	{ MAX98706_REG_55, 0x0034 },
-};
-
-static const struct cs8409_i2c_param max98706_post_setup_seq[] = {
-	{ MAX98706_PCM_CLK, 0x0007 },
-	{ MAX98706_REG_09, 0x003f },
-	{ MAX98706_REG_0A, 0x007f },
-	{ MAX98706_REG_0F, 0x000e },
-};
-
-static void cs8409_apple_setup_amp_max98706(struct hda_codec *codec, u8 amp_address,
-					    unsigned int amp_volume, unsigned int channel)
-{
-	int err;
-
-	if (WARN_ON_ONCE(channel >= 8))
-		return;
-	err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_pre_setup_seq,
-					   ARRAY_SIZE(max98706_pre_setup_seq));
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_EN, BIT(channel));
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_EN, 0x0000);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_RX_SRC, channel);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_PCM_TX_SRC, 0x0000);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_SPK_VOL, amp_volume);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_mid_setup_seq,
-					   ARRAY_SIZE(max98706_mid_setup_seq));
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_PCM_CLK);
-	err = cs8409_i2c_write_unpaged_seq(codec, amp_address, max98706_post_setup_seq,
-					   ARRAY_SIZE(max98706_post_setup_seq));
-	if (err < 0)
-		return;
-	cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_GLOBAL_EN, 0x0001);
-}
-
-static void cs8409_apple_setup_amp_ssm3515(struct hda_codec *codec, u8 amp_address,
-					   unsigned int amp_volume, unsigned int channel)
-{
-	int err;
-
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL2, channel);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_GEC_CTRL, 0x0011);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_VOL, amp_volume);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_SAI_CTRL1, 0x0051);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, SSM3515_DAC_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_DAC_CTRL, 0x0032);
-	if (err < 0)
-		return;
-	cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0000);
-}
-
-static void cs8409_apple_setup_amp_tas5764(struct hda_codec *codec, u8 amp_address,
-					   unsigned int amp_volume, unsigned int channel,
-					   int amp_enable)
-{
-	int err;
-
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_VOL_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_VOL_CTRL, 0x0080 | channel);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_ANALOG_CTRL, 0x0055);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_FAULT_CFG);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_FAULT_CFG, 0x0018);
-	if (err < 0)
-		return;
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_CH_VOL, amp_volume);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_REG_13);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_REG_13, 0x0000);
-	if (err < 0)
-		return;
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL);
-	err = cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_DIGITAL_CTRL, 0x0044);
-	if (err < 0)
-		return;
-	if (amp_enable) {
-		cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_POWER_CTRL);
-		cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_POWER_CTRL, 0x00fd);
-	}
-}
-
 static void cs8409_apple_sync_converters(struct hda_codec *codec, bool enable,
 					 bool nullformat)
 {
@@ -1325,33 +1352,21 @@ static void cs8409_apple_sync_converters(struct hda_codec *codec, bool enable,
 	}
 }
 
-static void cs8409_apple_disable_amp_max98706(struct hda_codec *codec, u8 amp_address);
-static void cs8409_apple_disable_amp_ssm3515(struct hda_codec *codec, u8 amp_address);
-static void cs8409_apple_disable_amp_tas5764(struct hda_codec *codec, u8 amp_address);
-static void cs8409_apple_disable_amp_pair(struct hda_codec *codec, unsigned int pair_idx)
+static void cs8409_apple_disable_amp_pair(struct hda_codec *codec,
+					  unsigned int pair_idx)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
 	const struct cs8409_apple_model *model = apple ? apple->model : NULL;
-	u8 addr0, addr1;
+	const struct cs8409_apple_amp_ops *amp = model ? model->amp_ops : NULL;
+	unsigned int i;
 
-	if (!apple || !model || pair_idx >= 2)
+	if (!apple || !amp || pair_idx >= 2)
 		return;
-	addr0 = model->amp_addrs[pair_idx * 2];
-	addr1 = model->amp_addrs[pair_idx * 2 + 1];
-	switch (model->amp_type) {
-	case CS8409_APPLE_AMP_MAX98706:
-		cs8409_apple_disable_amp_max98706(codec, addr0);
-		cs8409_apple_disable_amp_max98706(codec, addr1);
-		break;
-	case CS8409_APPLE_AMP_SSM3515:
-		cs8409_apple_disable_amp_ssm3515(codec, addr0);
-		cs8409_apple_disable_amp_ssm3515(codec, addr1);
-		break;
-	case CS8409_APPLE_AMP_TAS5764:
-		cs8409_apple_disable_amp_tas5764(codec, addr0);
-		cs8409_apple_disable_amp_tas5764(codec, addr1);
-		break;
-	}
+	for (i = 0; i < 2; i++)
+		cs8409_apple_amp_run_ops(codec,
+					 model->amp_addrs[pair_idx * 2 + i],
+					 amp->disable_ops, amp->n_disable_ops,
+					 0, 0, false);
 }
 
 static void cs8409_apple_disable_tdm_proper_amps12(struct hda_codec *codec)
@@ -1404,25 +1419,6 @@ static void cs8409_apple_disable_tdm_amps34(struct hda_codec *codec)
 	cs8409_apple_disable_tdm_proper_amps34(codec);
 	cs8409_apple_disable_tdm_stream(codec, CS8409_PIN_ASP1_OUT_B,
 					CS8409_PIN_ASP1_TRANSMITTER_B);
-}
-
-static void cs8409_apple_disable_amp_max98706(struct hda_codec *codec, u8 amp_address)
-{
-	cs8409_i2c_write_unpaged(codec, amp_address, MAX98706_GLOBAL_EN, 0x0000);
-	cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATUS);
-	cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_STATE);
-	cs8409_i2c_read_unpaged(codec, amp_address, MAX98706_IRQ_CLEAR);
-}
-
-static void cs8409_apple_disable_amp_ssm3515(struct hda_codec *codec, u8 amp_address)
-{
-	cs8409_i2c_write_unpaged(codec, amp_address, SSM3515_PWR_CTRL, 0x0001);
-}
-
-static void cs8409_apple_disable_amp_tas5764(struct hda_codec *codec, u8 amp_address)
-{
-	cs8409_i2c_read_unpaged(codec, amp_address, TAS5764_POWER_CTRL);
-	cs8409_i2c_write_unpaged(codec, amp_address, TAS5764_POWER_CTRL, 0x00fc);
 }
 
 static void cs8409_apple_inputs_set_power(struct hda_codec *codec, unsigned int power_state)

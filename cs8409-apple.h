@@ -99,14 +99,10 @@
 #define SSM3515_SAI_CTRL1		0x04
 #define SSM3515_SAI_CTRL2		0x05
 
-enum cs8409_apple_amp_type {
-	CS8409_APPLE_AMP_TAS5764,
-	CS8409_APPLE_AMP_SSM3515,
-	CS8409_APPLE_AMP_MAX98706,
-};
+struct cs8409_apple_amp_ops;
 
 struct cs8409_apple_model {
-	enum cs8409_apple_amp_type amp_type;
+	const struct cs8409_apple_amp_ops *amp_ops;
 	u8 amp_addrs[4]; /* L tweeter, L woofer, R tweeter, R woofer */
 	u8 gpio_mask;
 	u8 gpio_ur_mask;
@@ -125,6 +121,10 @@ struct cs8409_apple_model {
 	u16 reg82_intmic_dmic_scl;
 	u16 reg82_linein_dmic_scl;
 };
+
+extern const struct cs8409_apple_amp_ops cs8409_apple_tas5764_amp_ops;
+extern const struct cs8409_apple_amp_ops cs8409_apple_ssm3515_amp_ops;
+extern const struct cs8409_apple_amp_ops cs8409_apple_max98706_amp_ops;
 
 struct cs8409_apple_cvt {
 	u8 stream_tag;

@@ -214,7 +214,7 @@ static int cs8409_apple_apply_hp_vol(struct hda_codec *codec, unsigned int ch,
 				     unsigned int val, bool is_switch);
 
 static const struct cs8409_apple_model cs8409_apple_imac_model = {
-	.amp_type = CS8409_APPLE_AMP_TAS5764,
+	.amp_ops = &cs8409_apple_tas5764_amp_ops,
 	.amp_addrs = { 0xd8, 0xda, 0xdc, 0xde },
 	.gpio_mask = 0x0f,
 	.gpio_ur_mask = 0x0d,
@@ -235,7 +235,7 @@ static const struct cs8409_apple_model cs8409_apple_imac_model = {
 };
 
 static const struct cs8409_apple_model cs8409_apple_mbp_ssm_model = {
-	.amp_type = CS8409_APPLE_AMP_SSM3515,
+	.amp_ops = &cs8409_apple_ssm3515_amp_ops,
 	.amp_addrs = { 0x28, 0x2a, 0x2c, 0x2e },
 	.gpio_mask = 0x0f,
 	.gpio_ur_mask = 0x0d,
@@ -251,7 +251,7 @@ static const struct cs8409_apple_model cs8409_apple_mbp_ssm_model = {
 };
 
 static const struct cs8409_apple_model cs8409_apple_mbp_max_model = {
-	.amp_type = CS8409_APPLE_AMP_MAX98706,
+	.amp_ops = &cs8409_apple_max98706_amp_ops,
 	.amp_addrs = { 0x64, 0x62, 0x74, 0x72 },
 	.gpio_mask = 0x07,
 	.gpio_ur_mask = 0x05,
@@ -783,7 +783,7 @@ static int cs8409_apple_apply_spk_vol(struct hda_codec *codec, unsigned int ch,
 	int err;
 
 	if (!apple || !apple->model ||
-	    apple->model->amp_type != CS8409_APPLE_AMP_TAS5764 ||
+	    !apple->model->has_hw_spk_vol ||
 	    ch >= ARRAY_SIZE(apple->spk_vol))
 		return -EINVAL;
 	model = apple->model;
