@@ -85,6 +85,54 @@ static int cs42l83_run_ops(struct hda_codec *codec,
 	return err;
 }
 
+enum cs8409_cir_op_type {
+	CIR_OP_GET,
+	CIR_OP_SET,
+	CIR_OP_GETSET,
+	CIR_OP_UPD,
+};
+
+struct cs8409_cir_op {
+	u8 type;
+	u8 cir;
+	u16 mask;
+	u16 val;
+};
+
+#define CIR_GET(c)		{ .type = CIR_OP_GET, .cir = (c) }
+#define CIR_SET(c, v)		{ .type = CIR_OP_SET, .cir = (c), .val = (v) }
+#define CIR_GETSET(c, v)	{ .type = CIR_OP_GETSET, .cir = (c), .val = (v) }
+#define CIR_UPD(c, m, v) \
+	{ .type = CIR_OP_UPD, .cir = (c), .mask = (m), .val = (v) }
+
+static void cs8409_apple_run_cir_ops(struct hda_codec *codec,
+				     const struct cs8409_cir_op *ops,
+				     unsigned int n)
+{
+	unsigned int i;
+
+	for (i = 0; i < n; i++) {
+		switch (ops[i].type) {
+		case CIR_OP_GET:
+			cs8409_vendor_coef_get_locked(codec, ops[i].cir);
+			break;
+		case CIR_OP_SET:
+			cs8409_vendor_coef_set_locked(codec, ops[i].cir,
+						      ops[i].val);
+			break;
+		case CIR_OP_GETSET:
+			cs8409_vendor_coef_get_locked(codec, ops[i].cir);
+			cs8409_vendor_coef_set_locked(codec, ops[i].cir,
+						      ops[i].val);
+			break;
+		case CIR_OP_UPD:
+			cs8409_vendor_coef_update(codec, ops[i].cir,
+						  ops[i].mask, ops[i].val);
+			break;
+		}
+	}
+}
+
 static unsigned int cs8409_apple_set_node_power(struct hda_codec *codec,
 						hda_nid_t nid,
 						unsigned int power_state)
@@ -460,28 +508,26 @@ static void cs42l83_headset_mic_adc_unmutevol(struct hda_codec *codec,
 	}
 }
 
+static const hda_nid_t cs8409_apple_cvt_nids[CS8409_APPLE_NUM_CVTS] = {
+	CS8409_PIN_ASP1_OUT_A,
+	CS8409_PIN_ASP1_OUT_B,
+	CS8409_PIN_ASP2_OUT_A,
+	CS8409_PIN_DMIC1,
+	CS8409_PIN_DMIC2,
+	CS8409_PIN_ASP2_IN_A,
+};
+
 static struct cs8409_apple_cvt *
 cs8409_apple_get_cvt(struct hda_codec *codec, hda_nid_t nid)
 {
 	struct cs8409_apple_state *apple = cs8409_apple_state(codec);
+	unsigned int i;
 
 	if (!apple)
 		return NULL;
-	switch (nid) {
-	case CS8409_PIN_ASP1_OUT_A:
-		return &apple->nid_0x02;
-	case CS8409_PIN_ASP1_OUT_B:
-		return &apple->nid_0x03;
-	case CS8409_PIN_ASP2_OUT_A:
-		return &apple->nid_0x0a;
-	case CS8409_PIN_DMIC1:
-		return &apple->nid_0x22;
-	case CS8409_PIN_DMIC2:
-		return &apple->nid_0x23;
-	case CS8409_PIN_ASP2_IN_A:
-		return &apple->nid_0x1a;
-	default:
-		break;
+	for (i = 0; i < ARRAY_SIZE(cs8409_apple_cvt_nids); i++) {
+		if (cs8409_apple_cvt_nids[i] == nid)
+			return &apple->cvt[i];
 	}
 
 	codec_err(codec, "unknown converter nid 0x%02x\n", nid);
@@ -590,42 +636,48 @@ static void cs8409_apple_init_nodes(struct hda_codec *codec)
 			    AC_VERB_SET_BEEP_CONTROL, 0x00000000);
 }
 
+static const struct cs8409_cir_op cs8409_apple_enable_i2c_cir[] = {
+	CIR_GETSET(CS8409_DEV_CFG1, 0x9008),
+	CIR_GETSET(CS8409_DEV_CFG3, 0x0080),
+	CIR_GET(CS8409_DEV_CFG3),
+	CIR_GETSET(CS8409_I2C_CTRL, 0x0010),
+	CIR_GETSET(CS8409_DEV_CFG1, 0x9000),
+};
+
 static void cs8409_apple_enable_i2c(struct hda_codec *codec)
 {
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0, AC_VERB_SET_PROC_STATE, 0x00000001);
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008);
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0080);
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG3);
-	cs8409_vendor_coef_get_locked(codec, CS8409_I2C_CTRL);
-	cs8409_vendor_coef_set_locked(codec, CS8409_I2C_CTRL, 0x0010);
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9000);
+	cs8409_apple_run_cir_ops(codec, cs8409_apple_enable_i2c_cir,
+				 ARRAY_SIZE(cs8409_apple_enable_i2c_cir));
 }
+
+static const struct cs8409_cir_op cs8409_apple_init_cir_pre[] = {
+	CIR_GETSET(CS8409_DEV_CFG1, 0x9008),
+	CIR_GETSET(CS8409_DEV_CFG2, 0x0000),
+	CIR_SET(ASP1_SYNC_CTRL, 0x0000),
+	CIR_SET(ASP2_SYNC_CTRL, 0x0000),
+	CIR_SET(CS8409_DEV_CFG3, 0x0000),
+	CIR_SET(ASP1_A_TX_CTRL1, 0x8000),
+};
+
+static const struct cs8409_cir_op cs8409_apple_init_cir_post[] = {
+	CIR_SET(CS8409_BEEP_CFG, 0x0000),
+	CIR_SET(CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000),
+	CIR_SET(CS8409_ASP1_INTRN_STS, 0x001f),
+	CIR_SET(CS8409_ASP2_INTRN_STS, 0x001f),
+	CIR_SET(CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000),
+};
 
 static void cs8409_apple_init_vendor_coefs(struct hda_codec *codec)
 {
-	int coef_idx = 0x1a;
+	int coef_idx;
 
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0x9008);
-	cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG2);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG2, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, ASP1_SYNC_CTRL, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, ASP2_SYNC_CTRL, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8000);
-	while (coef_idx <= 0x57) {
+	cs8409_apple_run_cir_ops(codec, cs8409_apple_init_cir_pre,
+				 ARRAY_SIZE(cs8409_apple_init_cir_pre));
+	for (coef_idx = 0x1a; coef_idx <= 0x57; coef_idx++)
 		cs8409_vendor_coef_set_locked(codec, coef_idx, 0x8000);
-		coef_idx++;
-	}
-
-	cs8409_vendor_coef_set_locked(codec, CS8409_BEEP_CFG, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_set_locked(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x0000);
+	cs8409_apple_run_cir_ops(codec, cs8409_apple_init_cir_post,
+				 ARRAY_SIZE(cs8409_apple_init_cir_post));
 }
 
 static const unsigned int cs42l83_irq_status_regs[] = {
@@ -1178,35 +1230,47 @@ static void cs8409_apple_linein_volume_setup(struct hda_codec *codec, u8 volume)
 	snd_hda_codec_write(codec, model->linein_nid, 0, AC_VERB_SET_AMP_GAIN_MUTE, 0x00005000);
 }
 
-static void cs8409_apple_setup_tdm_sample_rate(struct hda_codec *codec)
-{
-	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200);
-	cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL3, 0x0007 | 0x0001, 0x0001);
-	cs8409_vendor_coef_update(codec, CS8409_ASP1_CLK_CTRL2, 0x01ff | 0x08ff, 0x08ff);
-}
+static const struct cs8409_cir_op asp1_tdm_rate_cir[] = {
+	CIR_UPD(CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200),
+	CIR_UPD(CS8409_ASP1_CLK_CTRL3, 0x0007 | 0x0001, 0x0001),
+	CIR_UPD(CS8409_ASP1_CLK_CTRL2, 0x01ff | 0x08ff, 0x08ff),
+};
+
+static const struct cs8409_cir_op asp1_amps12_setup_pre_cir[] = {
+	CIR_GETSET(ASP1_A_TX_CTRL1, 0x0800),
+	CIR_GETSET(ASP1_A_TX_CTRL2, 0x0820),
+};
+
+static const struct cs8409_cir_op asp1_amps12_setup_post_cir[] = {
+	CIR_SET(CS8409_ASP1_CLK_CTRL1, 0x8000),
+	CIR_SET(CS8409_ASP1_CLK_CTRL3, 0x0001),
+	CIR_UPD(CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x5400),
+	CIR_SET(CS8409_DEV_CFG3, 0x0280),
+	CIR_UPD(CS8409_DEV_CFG2, 0x0020, 0x0020),
+};
+
+static const struct cs8409_cir_op asp1_tdm_enable_tail_cir[] = {
+	CIR_SET(CS8409_ASP1_INTRN_STS, 0x001f),
+	CIR_UPD(CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f),
+};
 
 static void cs8409_apple_setup_tdm_proper_amps12(struct hda_codec *codec)
 {
-	int ret_coef0 = 0;
+	int ret_coef0;
 
-	cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x0800);
-	cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x0820);
+	cs8409_apple_run_cir_ops(codec, asp1_amps12_setup_pre_cir,
+				 ARRAY_SIZE(asp1_amps12_setup_pre_cir));
 	ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
 	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
 	cs8409_vendor_coef_get_locked(codec, CS8409_ASP1_CLK_CTRL2);
 	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL2, 0x08ff);
 	if (ret_coef0 >= 0)
 		cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL1, 0x8000);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_CLK_CTRL3, 0x0001);
-	cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x5400);
-	cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280);
-	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0x0020);
+	cs8409_apple_run_cir_ops(codec, asp1_amps12_setup_post_cir,
+				 ARRAY_SIZE(asp1_amps12_setup_post_cir));
 	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
+	cs8409_apple_run_cir_ops(codec, asp1_tdm_enable_tail_cir,
+				 ARRAY_SIZE(asp1_tdm_enable_tail_cir));
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
 			    CS8409_APPLE_VENDOR_VERB_7F0,
 			    CS8409_APPLE_7F0_ASP_ON);
@@ -1228,7 +1292,8 @@ static void cs8409_apple_setup_tdm_amps12(struct hda_codec *codec, int setrate, 
 
 	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0, 0);
 	if (setrate)
-		cs8409_apple_setup_tdm_sample_rate(codec);
+		cs8409_apple_run_cir_ops(codec, asp1_tdm_rate_cir,
+					 ARRAY_SIZE(asp1_tdm_rate_cir));
 	cs8409_apple_setup_tdm_proper_amps12(codec);
 	snd_hda_codec_read(codec, CS8409_PIN_ASP1_TRANSMITTER_A, 0,
 			   AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
@@ -1266,15 +1331,18 @@ static void cs8409_apple_setup_amp_pair(struct hda_codec *codec,
 	}
 }
 
+static const struct cs8409_cir_op asp1_amps34_setup_cir[] = {
+	CIR_GETSET(ASP1_B_TX_CTRL1, 0x0840),
+	CIR_GETSET(ASP1_B_TX_CTRL2, 0x0860),
+};
+
 static void cs8409_apple_setup_tdm_proper_amps34(struct hda_codec *codec)
 {
-	cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x0840);
-	cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x0860);
+	cs8409_apple_run_cir_ops(codec, asp1_amps34_setup_cir,
+				 ARRAY_SIZE(asp1_amps34_setup_cir));
 	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x400f, 0x400f);
+	cs8409_apple_run_cir_ops(codec, asp1_tdm_enable_tail_cir,
+				 ARRAY_SIZE(asp1_tdm_enable_tail_cir));
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
 			    CS8409_APPLE_VENDOR_VERB_7F0,
 			    CS8409_APPLE_7F0_ASP_ON);
@@ -1369,56 +1437,156 @@ static void cs8409_apple_disable_amp_pair(struct hda_codec *codec,
 					 0, 0, false);
 }
 
-static void cs8409_apple_disable_tdm_proper_amps12(struct hda_codec *codec)
-{
-	cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL1, 0x8800);
-	cs8409_vendor_coef_get_locked(codec, ASP1_A_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP1_A_TX_CTRL2, 0x8820);
-	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP1_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
-	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
-			    CS8409_APPLE_VENDOR_VERB_7F0,
-			    CS8409_APPLE_7F0_ASP_ON);
-}
+struct cs8409_apple_tdm_disable_cfg {
+	u8 ctrl1_cir;
+	u16 ctrl1_val;
+	u8 ctrl2_cir;
+	u16 ctrl2_val;
+	u16 pad_mask;
+	u16 dev_cfg2_mask;
+	const struct cs8409_cir_op *tail_ops;
+	unsigned int n_tail_ops;
+	u32 verb_7f0_val;
+	hda_nid_t conv_nid;
+	hda_nid_t pin_nid;
+	bool read_pin_ctl;
+};
 
-static void cs8409_apple_disable_tdm_stream(struct hda_codec *codec, hda_nid_t conv_nid,
-					    hda_nid_t pin_nid)
+static const struct cs8409_cir_op asp1_amps12_disable_tail_cir[] = {
+	CIR_SET(CS8409_ASP1_INTRN_STS, 0x001f),
+	CIR_UPD(CS8409_ASP_UNS_RESP_MASK, 0, 0),
+};
+
+static const struct cs8409_cir_op asp_uns_mask_clear_cir[] = {
+	CIR_SET(CS8409_ASP_UNS_RESP_MASK, 0x0000),
+};
+
+static const struct cs8409_cir_op asp2_hp_disable_partial_tail_cir[] = {
+	CIR_SET(CS8409_ASP2_INTRN_STS, 0x001f),
+	CIR_GETSET(CS8409_ASP_UNS_RESP_MASK, 0x800f),
+};
+
+static const struct cs8409_cir_op asp2_mic_disable_tail_cir[] = {
+	CIR_SET(CS8409_ASP2_INTRN_STS, 0x001f),
+	CIR_UPD(CS8409_ASP_UNS_RESP_MASK, 0, 0),
+};
+
+static const struct cs8409_apple_tdm_disable_cfg asp1_amps12_disable_cfg = {
+	.ctrl1_cir = ASP1_A_TX_CTRL1,
+	.ctrl1_val = 0x8800,
+	.ctrl2_cir = ASP1_A_TX_CTRL2,
+	.ctrl2_val = 0x8820,
+	.tail_ops = asp1_amps12_disable_tail_cir,
+	.n_tail_ops = ARRAY_SIZE(asp1_amps12_disable_tail_cir),
+	.verb_7f0_val = CS8409_APPLE_7F0_ASP_ON,
+	.conv_nid = CS8409_PIN_ASP1_OUT_A,
+	.pin_nid = CS8409_PIN_ASP1_TRANSMITTER_A,
+	.read_pin_ctl = true,
+};
+
+static const struct cs8409_apple_tdm_disable_cfg asp1_amps34_disable_cfg = {
+	.ctrl1_cir = ASP1_B_TX_CTRL1,
+	.ctrl1_val = 0x8840,
+	.ctrl2_cir = ASP1_B_TX_CTRL2,
+	.ctrl2_val = 0x8860,
+	.pad_mask = 0x5400,
+	.dev_cfg2_mask = 0x0020,
+	.tail_ops = asp_uns_mask_clear_cir,
+	.n_tail_ops = ARRAY_SIZE(asp_uns_mask_clear_cir),
+	.verb_7f0_val = CS8409_APPLE_7F0_OFF,
+	.conv_nid = CS8409_PIN_ASP1_OUT_B,
+	.pin_nid = CS8409_PIN_ASP1_TRANSMITTER_B,
+	.read_pin_ctl = true,
+};
+
+static const struct cs8409_apple_tdm_disable_cfg asp2_hp_disable_full_cfg = {
+	.ctrl1_cir = ASP2_A_TX_CTRL1,
+	.ctrl1_val = 0x8800,
+	.ctrl2_cir = ASP2_A_TX_CTRL2,
+	.ctrl2_val = 0x8820,
+	.pad_mask = 0xa800,
+	.dev_cfg2_mask = 0x0040,
+	.tail_ops = asp_uns_mask_clear_cir,
+	.n_tail_ops = ARRAY_SIZE(asp_uns_mask_clear_cir),
+	.verb_7f0_val = CS8409_APPLE_7F0_OFF,
+	.conv_nid = CS8409_PIN_ASP2_OUT_A,
+	.pin_nid = CS8409_CS42L83_HP_PIN_NID,
+};
+
+static const struct cs8409_apple_tdm_disable_cfg asp2_hp_disable_partial_cfg = {
+	.ctrl1_cir = ASP2_A_TX_CTRL1,
+	.ctrl1_val = 0x8800,
+	.ctrl2_cir = ASP2_A_TX_CTRL2,
+	.ctrl2_val = 0x8820,
+	.tail_ops = asp2_hp_disable_partial_tail_cir,
+	.n_tail_ops = ARRAY_SIZE(asp2_hp_disable_partial_tail_cir),
+	.verb_7f0_val = CS8409_APPLE_7F0_ASP_ON,
+	.conv_nid = CS8409_PIN_ASP2_OUT_A,
+	.pin_nid = CS8409_CS42L83_HP_PIN_NID,
+};
+
+static const struct cs8409_apple_tdm_disable_cfg asp2_mic_disable_cfg = {
+	.ctrl1_cir = ASP2_A_RX_CTRL1,
+	.ctrl1_val = 0x8800,
+	.ctrl2_cir = ASP2_A_RX_CTRL2,
+	.ctrl2_val = 0x8820,
+	.pad_mask = 0xa800,
+	.dev_cfg2_mask = 0x0040,
+	.tail_ops = asp2_mic_disable_tail_cir,
+	.n_tail_ops = ARRAY_SIZE(asp2_mic_disable_tail_cir),
+	.verb_7f0_val = CS8409_APPLE_7F0_ASP_ON,
+	.conv_nid = CS8409_PIN_ASP2_IN_A,
+	.pin_nid = CS8409_CS42L83_HP_MIC_PIN_NID,
+};
+
+static void cs8409_apple_disable_tdm_stream(struct hda_codec *codec,
+					    hda_nid_t conv_nid,
+					    hda_nid_t pin_nid,
+					    bool read_pin_ctl)
 {
 	snd_hda_codec_write(codec, conv_nid, 0, AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
 	snd_hda_codec_write(codec, conv_nid, 0, AC_VERB_SET_STREAM_FORMAT, 0x00000000);
-	snd_hda_codec_read(codec, pin_nid, 0, AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
+	if (read_pin_ctl)
+		snd_hda_codec_read(codec, pin_nid, 0,
+				   AC_VERB_GET_PIN_WIDGET_CONTROL, 0x00000000);
 	snd_hda_codec_write(codec, pin_nid, 0, AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
+}
+
+static void
+cs8409_apple_disable_tdm(struct hda_codec *codec,
+			 const struct cs8409_apple_tdm_disable_cfg *cfg,
+			 bool clear_clk)
+{
+	cs8409_vendor_coef_get_locked(codec, cfg->ctrl1_cir);
+	cs8409_vendor_coef_set_locked(codec, cfg->ctrl1_cir, cfg->ctrl1_val);
+	cs8409_vendor_coef_get_locked(codec, cfg->ctrl2_cir);
+	cs8409_vendor_coef_set_locked(codec, cfg->ctrl2_cir, cfg->ctrl2_val);
+	if (clear_clk) {
+		if (cfg->pad_mask)
+			cs8409_vendor_coef_update(codec,
+						  CS8409_PAD_CFG_SLW_RATE_CTRL,
+						  cfg->pad_mask, 0);
+		if (cfg->dev_cfg2_mask)
+			cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2,
+						  cfg->dev_cfg2_mask, 0);
+	}
+	cs8409_apple_tdm_in_use(codec);
+	cs8409_apple_run_cir_ops(codec, cfg->tail_ops, cfg->n_tail_ops);
+	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
+			    CS8409_APPLE_VENDOR_VERB_7F0,
+			    cfg->verb_7f0_val);
+	cs8409_apple_disable_tdm_stream(codec, cfg->conv_nid, cfg->pin_nid,
+					cfg->read_pin_ctl);
 }
 
 static void cs8409_apple_disable_tdm_amps12(struct hda_codec *codec)
 {
-	cs8409_apple_disable_tdm_proper_amps12(codec);
-	cs8409_apple_disable_tdm_stream(codec, CS8409_PIN_ASP1_OUT_A,
-					CS8409_PIN_ASP1_TRANSMITTER_A);
-}
-
-static void cs8409_apple_disable_tdm_proper_amps34(struct hda_codec *codec)
-{
-	cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL1, 0x8840);
-	cs8409_vendor_coef_get_locked(codec, ASP1_B_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP1_B_TX_CTRL2, 0x8860);
-	cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0x5400, 0x0000);
-	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0020, 0);
-	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
-	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
-			    CS8409_APPLE_VENDOR_VERB_7F0,
-			    CS8409_APPLE_7F0_OFF);
+	cs8409_apple_disable_tdm(codec, &asp1_amps12_disable_cfg, false);
 }
 
 static void cs8409_apple_disable_tdm_amps34(struct hda_codec *codec)
 {
-	cs8409_apple_disable_tdm_proper_amps34(codec);
-	cs8409_apple_disable_tdm_stream(codec, CS8409_PIN_ASP1_OUT_B,
-					CS8409_PIN_ASP1_TRANSMITTER_B);
+	cs8409_apple_disable_tdm(codec, &asp1_amps34_disable_cfg, true);
 }
 
 static void cs8409_apple_inputs_set_power(struct hda_codec *codec, unsigned int power_state)
@@ -1880,25 +2048,37 @@ void cs42l83_set_power_state_on(struct hda_codec *codec, int instate)
 	cs42l83_i2c_update_bits(codec, CS42L42_PWR_CTL1, post_mask, 0x0);
 }
 
-static void cs42l83_headset_amp_setup_tdm_sample_rate(struct hda_codec *codec)
-{
-	cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200);
-	cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL3, 0x0007 | 0x0042, 0x0042);
-	cs8409_vendor_coef_update(codec, CS8409_ASP2_CLK_CTRL2, 0x01ff | 0x10ff, 0x10ff);
-}
+static const struct cs8409_cir_op asp2_hp_setup_pre_cir[] = {
+	CIR_SET(ASP2_Tx_RATE1, 0xaaaa),
+	CIR_SET(ASP2_Tx_NULL_INS_RMV, 0x0100),
+	CIR_GETSET(ASP2_A_TX_CTRL1, 0x0800),
+	CIR_GETSET(ASP2_A_TX_CTRL2, 0x0820),
+};
+
+static const struct cs8409_cir_op asp2_hp_setup_full_cir[] = {
+	CIR_SET(CS8409_ASP2_CLK_CTRL1, 0x8000),
+	CIR_SET(CS8409_ASP2_CLK_CTRL3, 0x0040),
+	CIR_UPD(CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0xa800),
+	CIR_SET(CS8409_DEV_CFG3, 0x0280),
+	CIR_UPD(CS8409_DEV_CFG2, 0x0380 | 0x0200, 0x0200),
+	CIR_UPD(CS8409_ASP2_CLK_CTRL3, 0x0007 | 0x0042, 0x0042),
+	CIR_UPD(CS8409_ASP2_CLK_CTRL2, 0x01ff | 0x10ff, 0x10ff),
+	CIR_UPD(CS8409_DEV_CFG2, 0x0040, 0x0040),
+};
+
+static const struct cs8409_cir_op asp2_hp_setup_tail_cir[] = {
+	CIR_SET(CS8409_ASP2_INTRN_STS, 0x001f),
+	CIR_UPD(CS8409_ASP_UNS_RESP_MASK, 0x800f, 0x800f),
+};
 
 static void cs42l83_headset_amp_setup_tdm_proper(struct hda_codec *codec, int full)
 {
-	int ret_coef0 = 0;
+	int ret_coef0;
 
 	if (full)
 		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0, 0);
-	cs8409_vendor_coef_set_locked(codec, ASP2_Tx_RATE1, 0xaaaa);
-	cs8409_vendor_coef_set_locked(codec, ASP2_Tx_NULL_INS_RMV, 0x0100);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x0800);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x0820);
+	cs8409_apple_run_cir_ops(codec, asp2_hp_setup_pre_cir,
+				 ARRAY_SIZE(asp2_hp_setup_pre_cir));
 	if (full) {
 		ret_coef0 = cs8409_vendor_coef_get_locked(codec, CS8409_DEV_CFG1);
 		cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
@@ -1906,18 +2086,15 @@ static void cs42l83_headset_amp_setup_tdm_proper(struct hda_codec *codec, int fu
 		cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL2, 0x10ff);
 		cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, 0xb000);
 		if (ret_coef0 >= 0)
-			cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1, ret_coef0 | 0x2000);
-		cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL1, 0x8000);
-		cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_CLK_CTRL3, 0x0040);
-		cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0xa800);
-		cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG3, 0x0280);
-		cs42l83_headset_amp_setup_tdm_sample_rate(codec);
-		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0x0040);
+			cs8409_vendor_coef_set_locked(codec, CS8409_DEV_CFG1,
+						      ret_coef0 | 0x2000);
+		cs8409_apple_run_cir_ops(codec, asp2_hp_setup_full_cir,
+					 ARRAY_SIZE(asp2_hp_setup_full_cir));
 	}
 
 	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f, 0x800f);
+	cs8409_apple_run_cir_ops(codec, asp2_hp_setup_tail_cir,
+				 ARRAY_SIZE(asp2_hp_setup_tail_cir));
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
 			    CS8409_APPLE_VENDOR_VERB_7F0,
 			    CS8409_APPLE_7F0_ASP_ON);
@@ -1939,44 +2116,26 @@ static void cs42l83_headset_amp_format_setup(struct hda_codec *codec, int set_st
 			    AC_VERB_SET_PIN_WIDGET_CONTROL, 0x000000c0);
 }
 
-static void cs8409_apple_headset_amp_disable_tdm_proper(struct hda_codec *codec, int full)
-{
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL1, 0x8800);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_TX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_TX_CTRL2, 0x8820);
-	if (full) {
-		cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0x0000);
-		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
-	}
-
-	cs8409_apple_tdm_in_use(codec);
-	if (full) {
-		cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x0000);
-		snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
-				    CS8409_APPLE_VENDOR_VERB_7F0,
-				    CS8409_APPLE_7F0_OFF);
-	} else {
-		cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
-		cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK);
-		cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f);
-		snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
-				    CS8409_APPLE_VENDOR_VERB_7F0,
-				    CS8409_APPLE_7F0_ASP_ON);
-	}
-}
-
 static void cs8409_apple_headset_amp_format_setup_disable(struct hda_codec *codec, int full)
 {
 	codec_dbg(codec, "headset amp disable: full %d\n", full);
-	cs8409_apple_headset_amp_disable_tdm_proper(codec, full);
-	snd_hda_codec_write(codec, CS8409_PIN_ASP2_OUT_A, 0,
-			    AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
-	snd_hda_codec_write(codec, CS8409_PIN_ASP2_OUT_A, 0,
-			    AC_VERB_SET_STREAM_FORMAT, 0x00000000);
-	snd_hda_codec_write(codec, CS8409_CS42L83_HP_PIN_NID, 0,
-			    AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
+	cs8409_apple_disable_tdm(codec,
+				 full ? &asp2_hp_disable_full_cfg :
+					&asp2_hp_disable_partial_cfg,
+				 full);
 }
+
+static const struct cs8409_cir_op asp2_mic_setup_pre_cir[] = {
+	CIR_SET(ASP2_Rx_RATE1, 0xaccc),
+	CIR_SET(ASP2_Rx_NULL_INS_RMV, 0x0001),
+	CIR_GETSET(ASP2_A_RX_CTRL1, 0x0800),
+	CIR_GETSET(ASP2_A_RX_CTRL2, 0x0820),
+};
+
+static const struct cs8409_cir_op asp2_mic_setup_tail_cir[] = {
+	CIR_SET(CS8409_ASP2_INTRN_STS, 0x001f),
+	CIR_GETSET(CS8409_ASP_UNS_RESP_MASK, 0x800f),
+};
 
 static void cs42l83_headset_mic_format_setup_enable(struct hda_codec *codec,
 						    int nullformat, int full)
@@ -2000,16 +2159,11 @@ static void cs42l83_headset_mic_format_setup_enable(struct hda_codec *codec,
 								 1, 0, 0);
 	}
 
-	cs8409_vendor_coef_set_locked(codec, ASP2_Rx_RATE1, 0xaccc);
-	cs8409_vendor_coef_set_locked(codec, ASP2_Rx_NULL_INS_RMV, 0x0001);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x0800);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x0820);
+	cs8409_apple_run_cir_ops(codec, asp2_mic_setup_pre_cir,
+				 ARRAY_SIZE(asp2_mic_setup_pre_cir));
 	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_get_locked(codec, CS8409_ASP_UNS_RESP_MASK);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP_UNS_RESP_MASK, 0x800f);
+	cs8409_apple_run_cir_ops(codec, asp2_mic_setup_tail_cir,
+				 ARRAY_SIZE(asp2_mic_setup_tail_cir));
 	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
 			    CS8409_APPLE_VENDOR_VERB_7F0,
 			    CS8409_APPLE_7F0_ASP_ON);
@@ -2021,27 +2175,8 @@ static void cs42l83_headset_mic_format_setup_enable(struct hda_codec *codec,
 static void cs42l83_headset_mic_format_setup_disable(struct hda_codec *codec,
 						     bool disable_asp2_clk)
 {
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL1);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL1, 0x8800);
-	cs8409_vendor_coef_get_locked(codec, ASP2_A_RX_CTRL2);
-	cs8409_vendor_coef_set_locked(codec, ASP2_A_RX_CTRL2, 0x8820);
-	if (disable_asp2_clk) {
-		cs8409_vendor_coef_update(codec, CS8409_PAD_CFG_SLW_RATE_CTRL, 0xa800, 0x0000);
-		cs8409_vendor_coef_update(codec, CS8409_DEV_CFG2, 0x0040, 0);
-	}
-
-	cs8409_apple_tdm_in_use(codec);
-	cs8409_vendor_coef_set_locked(codec, CS8409_ASP2_INTRN_STS, 0x001f);
-	cs8409_vendor_coef_update(codec, CS8409_ASP_UNS_RESP_MASK, 0, 0);
-	snd_hda_codec_write(codec, CS8409_VENDOR_NID, 0,
-			    CS8409_APPLE_VENDOR_VERB_7F0,
-			    CS8409_APPLE_7F0_ASP_ON);
-	snd_hda_codec_write(codec, CS8409_PIN_ASP2_IN_A, 0,
-			    AC_VERB_SET_CHANNEL_STREAMID, 0x00000000);
-	snd_hda_codec_write(codec, CS8409_PIN_ASP2_IN_A, 0,
-			    AC_VERB_SET_STREAM_FORMAT, 0x00000000);
-	snd_hda_codec_write(codec, CS8409_CS42L83_HP_MIC_PIN_NID, 0,
-			    AC_VERB_SET_PIN_WIDGET_CONTROL, 0x00000000);
+	cs8409_apple_disable_tdm(codec, &asp2_mic_disable_cfg,
+				 disable_asp2_clk);
 }
 
 static void cs8409_apple_linein_format_setup_enable(struct hda_codec *codec)

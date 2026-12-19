@@ -126,6 +126,8 @@ extern const struct cs8409_apple_amp_ops cs8409_apple_tas5764_amp_ops;
 extern const struct cs8409_apple_amp_ops cs8409_apple_ssm3515_amp_ops;
 extern const struct cs8409_apple_amp_ops cs8409_apple_max98706_amp_ops;
 
+#define CS8409_APPLE_NUM_CVTS		6
+
 struct cs8409_apple_cvt {
 	u8 stream_tag;
 	u16 format_id;
@@ -142,12 +144,7 @@ struct cs8409_apple_state {
 	struct notifier_block pm_nb;
 	bool pm_nb_registered;
 
-	struct cs8409_apple_cvt nid_0x02;
-	struct cs8409_apple_cvt nid_0x03;
-	struct cs8409_apple_cvt nid_0x0a;
-	struct cs8409_apple_cvt nid_0x22;
-	struct cs8409_apple_cvt nid_0x23;
-	struct cs8409_apple_cvt nid_0x1a;
+	struct cs8409_apple_cvt cvt[CS8409_APPLE_NUM_CVTS];
 
 	int jack_present;
 	int have_mic;
